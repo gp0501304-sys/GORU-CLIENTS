@@ -790,7 +790,10 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Excel Sheet")
             .setView(panel)
-            .setPositiveButton("Close") { _, _ -> saveSheet(data) }
+            .setPositiveButton("Save Sheet") { _, _ ->
+                saveSheet(data)
+                Toast.makeText(this, "Sheet saved", Toast.LENGTH_SHORT).show()
+            }
             .setNeutralButton("Clear Sheet", null)
             .create().also { dialog ->
                 sheetDialog = dialog
