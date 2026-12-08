@@ -91,6 +91,7 @@ class MainActivity : Activity() {
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
         }
+        if (tabs.isEmpty()) repeat(10) { tabs.add(newTab()) }
         if (tabs.none { it.isPanel }) {
             val panelUrl = prefs.getString("panel_url", "about:blank") ?: "about:blank"
             val panelDesktop = prefs.getBoolean("panel_desktop_mode", false)
@@ -102,7 +103,6 @@ class MainActivity : Activity() {
             val keep = panelTabs.first()
             tabs.removeAll { it.isPanel && it.id != keep.id }
         }
-        if (tabs.isEmpty()) repeat(10) { tabs.add(newTab()) }
         // On every app launch, restore each locked tab to its saved starting address.
         tabs.forEach { tab -> tab.lockedAddress?.let { tab.url = it } }
         saveTabs()
