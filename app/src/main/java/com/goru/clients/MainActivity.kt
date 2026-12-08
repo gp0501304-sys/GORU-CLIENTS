@@ -32,7 +32,8 @@ private data class BrowserTab(
     var url: String = "about:blank",
     var title: String = "New tab",
     var customName: String? = null,
-    var lockedAddress: String? = null
+    var lockedAddress: String? = null,
+    var desktopMode: Boolean = false
 )
 
 class MainActivity : Activity() {
@@ -45,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var addressBar: EditText
     private lateinit var statusText: TextView
     private lateinit var activeTabName: TextView
+    private lateinit var desktopViewButton: Button
+    private val mobileUserAgent by lazy { android.webkit.WebSettings.getDefaultUserAgent(this) }
 
     private val profileSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -76,7 +79,7 @@ class MainActivity : Activity() {
                 val array = JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }))
+                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }, item.optBoolean("desktopMode", false)))
                 }
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
@@ -92,7 +95,7 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         val array = JSONArray()
         tabs.forEach { tab ->
-            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: ""))
+            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: "").put("desktopMode", tab.desktopMode))
         }
         prefs.edit().putString("tabs", array.toString()).putInt("selected", selectedIndex).apply()
     }
@@ -122,7 +125,11 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        activeTabHeader.addView(activeTabName, LinearLayout.LayoutParams(0, dp(42), 1f))
+        activeTabHeader.addView(activeTabName, LinearLayout.LayoutParams(0, dp(76), 1f))
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
         val clearActiveTabButton = Button(this).apply {
             text = "Clear Data"
             textSize = 10f
@@ -132,8 +139,19 @@ class MainActivity : Activity() {
             setPadding(dp(5), 0, dp(5), 0)
             setOnClickListener { clearTabData(selectedIndex) }
         }
-        activeTabHeader.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
-        content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(48)))
+        headerActions.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
+        desktopViewButton = Button(this).apply {
+            text = "Desktop View: OFF"
+            textSize = 10f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(3), 0, dp(3), 0)
+            setOnClickListener { toggleDesktopView() }
+        }
+        headerActions.addView(desktopViewButton, LinearLayout.LayoutParams(dp(120), dp(34)))
+        activeTabHeader.addView(headerActions)
+        content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(82)))
 
         // Address and navigation controls are available from the floating Browser button.
         addressBar = EditText(this).apply {
@@ -367,6 +385,7 @@ class MainActivity : Activity() {
             return
         }
         webView.settings.javaScriptEnabled = true
+        webView.settings.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.loadsImagesAutomatically = true
@@ -394,6 +413,7 @@ class MainActivity : Activity() {
         browserHost.addView(webView, ViewGroup.LayoutParams(-1, -1))
         addressBar.setText(tab.url.takeUnless { it == "about:blank" } ?: "")
         updateActiveTabHeader()
+        updateDesktopViewButton()
         renderTabs()
         if (tab.url != "about:blank") webView.loadUrl(tab.url)
         statusText.text = "Tab ${index + 1} • Separate cookies, cache and site storage"
@@ -406,6 +426,25 @@ class MainActivity : Activity() {
         activeTabName.text = tab.customName?.takeIf { it.isNotBlank() }
             ?: tab.title.takeIf { it.isNotBlank() && it != "New tab" }
             ?: "Tab ${selectedIndex + 1}"
+    }
+
+    private fun desktopUserAgent(): String =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private fun updateDesktopViewButton() {
+        if (!::desktopViewButton.isInitialized) return
+        val enabled = tabs.getOrNull(selectedIndex)?.desktopMode == true
+        desktopViewButton.text = if (enabled) "Desktop View: ON" else "Desktop View: OFF"
+    }
+
+    private fun toggleDesktopView() {
+        val tab = tabs.getOrNull(selectedIndex) ?: return
+        tab.desktopMode = !tab.desktopMode
+        activeWebView?.settings?.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
+        saveTabs()
+        updateDesktopViewButton()
+        activeWebView?.reload()
+        Toast.makeText(this, if (tab.desktopMode) "Desktop view enabled for this tab" else "Mobile view enabled for this tab", Toast.LENGTH_SHORT).show()
     }
 
     private fun navigateFromAddress() {
