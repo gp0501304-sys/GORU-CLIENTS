@@ -135,7 +135,7 @@ class MainActivity : Activity() {
         activeTabHeader.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
         content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(48)))
 
-        val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Address and navigation controls are available from the floating Browser button.
         addressBar = EditText(this).apply {
             hint = "Search or enter website"
             setSingleLine(true)
@@ -150,16 +150,6 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(46), 1f))
-        addressRow.addView(actionButton("GO") { navigateFromAddress() }, LinearLayout.LayoutParams(dp(54), dp(44)))
-        content.addView(addressRow, LinearLayout.LayoutParams(-1, dp(50)))
-
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(actionButton("‹") { activeWebView?.let { if (it.canGoBack()) it.goBack() } }, weightParams())
-        controls.addView(actionButton("›") { activeWebView?.let { if (it.canGoForward()) it.goForward() } }, weightParams())
-        controls.addView(actionButton("↻") { activeWebView?.reload() }, weightParams())
-        controls.addView(actionButton("+ New") { addTab() }, weightParams())
-        content.addView(controls, LinearLayout.LayoutParams(-1, dp(44)))
 
         statusText = TextView(this).apply {
             text = "Each tab has its own isolated browsing profile"
@@ -187,7 +177,52 @@ class MainActivity : Activity() {
         val floatingParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
         floatingParams.setMargins(dp(12), dp(12), dp(16), dp(18))
         root.addView(floatingTabs, floatingParams)
+        val floatingBrowser = Button(this).apply {
+            text = "⌕  Browser"
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(30, 135, 105)))
+            elevation = dp(8).toFloat()
+            setPadding(dp(14), 0, dp(14), 0)
+            setOnClickListener { showBrowserControls() }
+        }
+        val browserParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.START)
+        browserParams.setMargins(dp(16), dp(12), dp(12), dp(18))
+        root.addView(floatingBrowser, browserParams)
         setContentView(root)
+    }
+
+    private fun showBrowserControls() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        val addressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addressBar.setText(tabs.getOrNull(selectedIndex)?.url?.takeUnless { it == "about:blank" } ?: "")
+        addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(48), 1f))
+        addressRow.addView(actionButton("GO") { navigateFromAddress() }, LinearLayout.LayoutParams(dp(60), dp(46)))
+        panel.addView(addressRow, LinearLayout.LayoutParams(-1, dp(52)))
+
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        navRow.addView(actionButton("‹ Back") { activeWebView?.let { if (it.canGoBack()) it.goBack() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        navRow.addView(actionButton("Next ›") { activeWebView?.let { if (it.canGoForward()) it.goForward() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        navRow.addView(actionButton("↻ Refresh") { activeWebView?.reload() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        navRow.addView(actionButton("+ New Tab") { addTab() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        panel.addView(navRow, LinearLayout.LayoutParams(-1, dp(52)))
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Browser Controls")
+            .setView(panel)
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun weightParams() = LinearLayout.LayoutParams(0, dp(42), 1f)
