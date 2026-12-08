@@ -135,6 +135,22 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
+        val headerTopActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val excelSheetButton = Button(this).apply {
+            text = "▦ Sheet"
+            textSize = 10f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(3), 0, dp(3), 0)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35, 105, 190)))
+            setTextColor(Color.WHITE)
+            setOnClickListener { showExcelSheet(selectedIndex) }
+        }
+        headerTopActions.addView(excelSheetButton, LinearLayout.LayoutParams(dp(76), dp(34)))
         val clearActiveTabButton = Button(this).apply {
             text = "Clear Data"
             textSize = 10f
@@ -144,7 +160,8 @@ class MainActivity : Activity() {
             setPadding(dp(5), 0, dp(5), 0)
             setOnClickListener { clearTabData(selectedIndex) }
         }
-        headerActions.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
+        headerTopActions.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
+        headerActions.addView(headerTopActions)
         desktopViewButton = Button(this).apply {
             text = "Desktop View: OFF"
             textSize = 10f
@@ -596,6 +613,206 @@ class MainActivity : Activity() {
             .show()
     }
 
+
+    private data class SheetData(var columns: Int = 2, val rows: MutableList<MutableList<String>> = mutableListOf())
+
+    private fun loadSheet(tab: BrowserTab): SheetData {
+        val data = SheetData()
+        val raw = prefs.getString("sheet_data_${tab.id}", null) ?: return data
+        try {
+            val obj = JSONObject(raw)
+            data.columns = obj.optInt("columns", 2).coerceAtLeast(1)
+            val array = obj.optJSONArray("rows") ?: JSONArray()
+            for (i in 0 until array.length()) {
+                val source = array.optJSONArray(i) ?: JSONArray()
+                val row = MutableList(data.columns) { col -> source.optString(col, "") }
+                data.rows.add(row)
+            }
+        } catch (_: Exception) { }
+        return data
+    }
+
+    private fun saveSheet(tab: BrowserTab, data: SheetData) {
+        val rows = JSONArray()
+        data.rows.forEach { row ->
+            val cells = JSONArray()
+            repeat(data.columns) { col -> cells.put(row.getOrElse(col) { "" }) }
+            rows.put(cells)
+        }
+        prefs.edit().putString("sheet_data_${tab.id}", JSONObject()
+            .put("columns", data.columns).put("rows", rows).toString()).apply()
+    }
+
+    private fun showExcelSheet(tabIndex: Int) {
+        val tab = tabs.getOrNull(tabIndex) ?: return
+        val data = loadSheet(tab)
+        val colors = listOf(
+            Color.rgb(229, 242, 255), Color.rgb(229, 249, 232),
+            Color.rgb(255, 242, 218), Color.rgb(244, 232, 255),
+            Color.rgb(222, 246, 247), Color.rgb(255, 230, 239),
+            Color.rgb(238, 240, 255), Color.rgb(246, 246, 222)
+        )
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun sheetButton(label: String, color: Int, action: () -> Unit): Button =
+            actionButton(label, action).apply {
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setBackgroundTintList(android.content.res.ColorStateList.valueOf(color))
+            }
+        tools.addView(sheetButton("+ Row", Color.rgb(25, 150, 75)) {
+            data.rows.add(MutableList(data.columns) { "" })
+            saveSheet(tab, data); showExcelSheet(tabIndex)
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        tools.addView(sheetButton("+ Column", Color.rgb(35, 105, 205)) {
+            data.columns++
+            data.rows.forEach { it.add("") }
+            saveSheet(tab, data); showExcelSheet(tabIndex)
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        tools.addView(sheetButton("- Column", Color.rgb(190, 105, 35)) {
+            if (data.columns <= 1) {
+                Toast.makeText(this, "At least one column must remain", Toast.LENGTH_SHORT).show()
+            } else {
+                val options = Array(data.columns) { "Column ${it + 1}" }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Remove which column?")
+                    .setItems(options) { _, which ->
+                        data.columns--
+                        data.rows.forEach { if (which < it.size) it.removeAt(which) }
+                        saveSheet(tab, data)
+                        showExcelSheet(tabIndex)
+                    }.show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        tools.addView(sheetButton("- Row", Color.rgb(190, 55, 55)) {
+            if (data.rows.isNotEmpty()) {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Remove last row?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ ->
+                        data.rows.removeAt(data.rows.lastIndex)
+                        saveSheet(tab, data); showExcelSheet(tabIndex)
+                    }.show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        panel.addView(tools)
+
+        val horizontal = HorizontalScrollView(this).apply { isFillViewport = false }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val columnHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        columnHeader.addView(TextView(this).apply {
+            text = "#"; gravity = Gravity.CENTER; textSize = 12f
+            setTextColor(Color.DKGRAY); setBackgroundColor(Color.rgb(235, 238, 244))
+        }, LinearLayout.LayoutParams(dp(34), dp(38)))
+        repeat(data.columns) { col ->
+            columnHeader.addView(TextView(this).apply {
+                text = "Column ${col + 1}"
+                gravity = Gravity.CENTER
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(25, 40, 65))
+                setBackgroundColor(Color.rgb(215, 225, 240))
+                setPadding(dp(4), 0, dp(4), 0)
+            }, LinearLayout.LayoutParams(dp(128), dp(38)))
+        }
+        grid.addView(columnHeader)
+        data.rows.forEachIndexed { rowIndex, row ->
+            val rowView = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val rowColor = colors[rowIndex % colors.size]
+            rowView.addView(TextView(this).apply {
+                text = (rowIndex + 1).toString()
+                gravity = Gravity.CENTER
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(35, 45, 65))
+                setBackgroundColor(Color.rgb(235, 238, 244))
+            }, LinearLayout.LayoutParams(dp(34), dp(48)))
+            repeat(data.columns) { col ->
+                val cellValue = row.getOrElse(col) { "" }
+                val cell = TextView(this).apply {
+                    text = cellValue.ifBlank { " " }
+                    gravity = Gravity.CENTER_VERTICAL
+                    textSize = 13f
+                    setTextColor(Color.rgb(30, 40, 55))
+                    setPadding(dp(8), 0, dp(5), 0)
+                    setBackgroundColor(rowColor)
+                    setOnLongClickListener {
+                        val editor = EditText(this@MainActivity).apply {
+                            setText(data.rows[rowIndex].getOrElse(col) { "" })
+                            setSelection(text.length)
+                            hint = "Enter cell value"
+                        }
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Edit row ${rowIndex + 1}, column ${col + 1}")
+                            .setView(editor)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Save") { _, _ ->
+                                data.rows[rowIndex][col] = editor.text.toString()
+                                saveSheet(tab, data)
+                                showExcelSheet(tabIndex)
+                            }.show()
+                        true
+                    }
+                }
+                var lastTapAt = 0L
+                cell.setOnTouchListener { _, event ->
+                    if (event.action == android.view.MotionEvent.ACTION_UP) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastTapAt in 1..350) {
+                            val value = data.rows[rowIndex].getOrElse(col) { "" }
+                            if (value.isNotEmpty()) {
+                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sheet cell", value))
+                                Toast.makeText(this@MainActivity, "Cell copied", Toast.LENGTH_SHORT).show()
+                            }
+                            lastTapAt = 0L
+                        } else lastTapAt = now
+                    }
+                    false
+                }
+                rowView.addView(cell, LinearLayout.LayoutParams(dp(128), dp(48)).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                })
+            }
+            grid.addView(rowView)
+        }
+        horizontal.addView(grid)
+        val scroll = android.widget.ScrollView(this).apply { addView(horizontal) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390), 1f))
+        val footer = TextView(this).apply {
+            text = "Rows: ${data.rows.size}   •   Double-tap: Copy   •   Long-press: Edit"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(35, 55, 85))
+            setPadding(dp(5), dp(8), dp(5), dp(4))
+        }
+        panel.addView(footer)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Excel Sheet  •  ${tab.customName ?: tab.title}")
+            .setView(panel)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Clear Sheet", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Clear this tab's sheet?")
+                            .setMessage("All spreadsheet cells for this tab will be cleared. Browser data and other tabs are not affected.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Clear") { _, _ ->
+                                prefs.edit().remove("sheet_data_${tab.id}").apply()
+                                dialog.dismiss()
+                                showExcelSheet(tabIndex)
+                            }.show()
+                    }
+                }
+                dialog.show()
+            }
+    }
 
     private fun payEntries(tab: BrowserTab): MutableList<PayEntry> {
         val result = mutableListOf<PayEntry>()
