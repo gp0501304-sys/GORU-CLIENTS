@@ -54,6 +54,13 @@ class MainActivity : Activity() {
     private lateinit var desktopViewButton: Button
     private val mobileUserAgent by lazy { android.webkit.WebSettings.getDefaultUserAgent(this) }
 
+    private val panelProfileName = "goru_phonyva_panel"
+    private var panelWebView: WebView? = null
+    private val panelUrl: String
+        get() = prefs.getString("panel_start_url", "https://panel.phonyva.com/") ?: "https://panel.phonyva.com/"
+    private val panelUrlLocked: Boolean
+        get() = prefs.getBoolean("panel_start_url_locked", true)
+
     private val profileSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     private val clearSupported: Boolean
@@ -232,7 +239,130 @@ class MainActivity : Activity() {
         val browserParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
         browserParams.setMargins(dp(12), dp(12), dp(16), dp(78))
         root.addView(floatingBrowser, browserParams)
+
+        val floatingPanel = Button(this).apply {
+            text = "▣  Panel"
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(115, 75, 175)))
+            elevation = dp(8).toFloat()
+            setPadding(dp(14), 0, dp(14), 0)
+            setOnClickListener { showPanelTab() }
+        }
+        // Dedicated one-tab Panel button, stacked above Browser and Tabs.
+        val panelParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
+        panelParams.setMargins(dp(12), dp(12), dp(16), dp(138))
+        root.addView(floatingPanel, panelParams)
         setContentView(root)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showPanelTab() {
+        if (!profileSupported) {
+            Toast.makeText(this, "Update Android System WebView to use the separate Panel tab", Toast.LENGTH_LONG).show()
+            return
+        }
+        val webView = WebView(this)
+        try {
+            WebViewCompat.setProfile(webView, panelProfileName)
+        } catch (e: Exception) {
+            webView.destroy()
+            Toast.makeText(this, "Could not open the separate Panel profile: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
+            return
+        }
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.databaseEnabled = true
+        webView.settings.setSupportZoom(true)
+        webView.settings.builtInZoomControls = true
+        webView.settings.displayZoomControls = false
+        webView.settings.loadsImagesAutomatically = true
+        webView.settings.javaScriptCanOpenWindowsAutomatically = true
+        webView.settings.setSupportMultipleWindows(false)
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val changeUrlButton = actionButton("Change URL") {
+            if (panelUrlLocked) {
+                Toast.makeText(this, "Unlock the Panel URL before changing it", Toast.LENGTH_SHORT).show()
+            } else {
+                editPanelUrl(webView)
+            }
+        }
+        controls.addView(changeUrlButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val lockButton = actionButton(if (panelUrlLocked) "URL Locked" else "Lock URL") {
+            val next = !panelUrlLocked
+            prefs.edit().putBoolean("panel_start_url_locked", next).apply()
+            lockButtonLabelUpdate@ run {
+                // Refresh the controls to show the current lock state.
+                lockButton.text = if (next) "URL Locked" else "Lock URL"
+                changeUrlButton.isEnabled = !next
+                changeUrlButton.alpha = if (next) 0.5f else 1f
+            }
+            Toast.makeText(this, if (next) "Panel starting URL locked" else "Panel starting URL unlocked", Toast.LENGTH_SHORT).show()
+        }
+        controls.addView(lockButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        panel.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
+        panel.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Phonyva Panel • Single Tab")
+            .setView(panel)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnDismissListener {
+            webView.stopLoading()
+            webView.onPause()
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+            if (panelWebView === webView) panelWebView = null
+        }
+        panelWebView = webView
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.98f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.88f).toInt()
+        )
+        webView.loadUrl(panelUrl)
+        changeUrlButton.isEnabled = !panelUrlLocked
+        changeUrlButton.alpha = if (panelUrlLocked) 0.5f else 1f
+    }
+
+    private fun editPanelUrl(webView: WebView) {
+        if (panelUrlLocked) return
+        val input = EditText(this).apply {
+            hint = "https://example.com"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(panelUrl)
+            setSelection(text.length)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Change Panel starting URL")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isBlank()) {
+                    Toast.makeText(this, "Enter a website URL", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val normalized = if (raw.startsWith("https://", true) || raw.startsWith("http://", true)) raw else "https://$raw"
+                prefs.edit().putString("panel_start_url", normalized).apply()
+                webView.loadUrl(normalized)
+                Toast.makeText(this, "Panel starting URL saved", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun showBrowserControls() {
