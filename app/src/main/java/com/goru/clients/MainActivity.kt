@@ -38,8 +38,7 @@ private data class BrowserTab(
     var title: String = "New tab",
     var customName: String? = null,
     var lockedAddress: String? = null,
-    var desktopMode: Boolean = false,
-    var isPanel: Boolean = false
+    var desktopMode: Boolean = false
 )
 
 class MainActivity : Activity() {
@@ -85,24 +84,12 @@ class MainActivity : Activity() {
                 val array = JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    val id = item.getString("id")
-                    tabs.add(BrowserTab(id, item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }, item.optBoolean("desktopMode", false), item.optBoolean("isPanel", id == "panel")))
+                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }, item.optBoolean("desktopMode", false)))
                 }
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
         }
         if (tabs.isEmpty()) repeat(10) { tabs.add(newTab()) }
-        if (tabs.none { it.isPanel }) {
-            val panelUrl = prefs.getString("panel_url", "about:blank") ?: "about:blank"
-            val panelDesktop = prefs.getBoolean("panel_desktop_mode", false)
-            tabs.add(BrowserTab("panel", panelUrl, "Panel", "Panel", null, panelDesktop, true))
-        }
-        // Keep exactly one fixed Panel tab, even if an older saved list contains duplicates.
-        val panelTabs = tabs.filter { it.isPanel }
-        if (panelTabs.size > 1) {
-            val keep = panelTabs.first()
-            tabs.removeAll { it.isPanel && it.id != keep.id }
-        }
         // On every app launch, restore each locked tab to its saved starting address.
         tabs.forEach { tab -> tab.lockedAddress?.let { tab.url = it } }
         saveTabs()
@@ -113,8 +100,7 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         val array = JSONArray()
         tabs.forEach { tab ->
-            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: "").put("desktopMode", tab.desktopMode).put("isPanel", tab.isPanel))
-            if (tab.isPanel) prefs.edit().putString("panel_url", tab.url).putBoolean("panel_desktop_mode", tab.desktopMode).apply()
+            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: "").put("desktopMode", tab.desktopMode))
         }
         prefs.edit().putString("tabs", array.toString()).putInt("selected", selectedIndex).apply()
     }
@@ -424,7 +410,7 @@ class MainActivity : Activity() {
         }
         selectedIndex = index
         val tab = tabs[index]
-        val profileName = if (tab.isPanel) "goru_admin_panel" else "goru_${tab.id}"
+        val profileName = "goru_${tab.id}"
         val webView = WebView(this)
         try {
             WebViewCompat.setProfile(webView, profileName)
@@ -471,7 +457,7 @@ class MainActivity : Activity() {
         updateDesktopViewButton()
         renderTabs()
         if (tab.url != "about:blank") webView.loadUrl(tab.url)
-        statusText.text = if (tab.isPanel) "Panel • Dedicated tab with its own cookies and website data" else "Tab ${index + 1} • Separate cookies, cache and site storage"
+        statusText.text = "Tab ${index + 1} • Separate cookies, cache and site storage"
         saveTabs()
     }
 
@@ -529,10 +515,6 @@ class MainActivity : Activity() {
     }
 
     private fun closeTab(index: Int) {
-        if (tabs.getOrNull(index)?.isPanel == true) {
-            Toast.makeText(this, "The dedicated Panel tab cannot be deleted", Toast.LENGTH_SHORT).show()
-            return
-        }
         if (tabs.size <= 1) {
             Toast.makeText(this, "At least one tab must remain", Toast.LENGTH_SHORT).show()
             return
@@ -587,15 +569,14 @@ class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 try {
-                    val profileName = if (tab.isPanel) "goru_admin_panel" else "goru_${tab.id}"
-                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(profileName)
+                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_${tab.id}")
                     statusText.text = "Clearing cookies, cache and site data for Tab ${index + 1}…"
 
                     // Clear this profile's HTTP cache using a WebView attached to this profile.
                     val cacheView = if (tabs.getOrNull(selectedIndex)?.id == tab.id && activeWebView != null) {
                         activeWebView!!
                     } else {
-                        WebView(this).also { WebViewCompat.setProfile(it, profileName) }
+                        WebView(this).also { WebViewCompat.setProfile(it, "goru_${tab.id}") }
                     }
                     cacheView.clearCache(true)
                     cacheView.clearFormData()
