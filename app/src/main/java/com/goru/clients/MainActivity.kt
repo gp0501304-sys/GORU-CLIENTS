@@ -616,9 +616,9 @@ class MainActivity : Activity() {
 
     private data class SheetData(var columns: Int = 2, val rows: MutableList<MutableList<String>> = mutableListOf())
 
-    private fun loadSheet(tab: BrowserTab): SheetData {
+    private fun loadSheet(): SheetData {
         val data = SheetData()
-        val raw = prefs.getString("sheet_data_${tab.id}", null) ?: return data
+        val raw = prefs.getString("sheet_data_global", null) ?: return data
         try {
             val obj = JSONObject(raw)
             data.columns = obj.optInt("columns", 2).coerceAtLeast(1)
@@ -632,20 +632,20 @@ class MainActivity : Activity() {
         return data
     }
 
-    private fun saveSheet(tab: BrowserTab, data: SheetData) {
+    private fun saveSheet(data: SheetData) {
         val rows = JSONArray()
         data.rows.forEach { row ->
             val cells = JSONArray()
             repeat(data.columns) { col -> cells.put(row.getOrElse(col) { "" }) }
             rows.put(cells)
         }
-        prefs.edit().putString("sheet_data_${tab.id}", JSONObject()
+        prefs.edit().putString("sheet_data_global", JSONObject()
             .put("columns", data.columns).put("rows", rows).toString()).apply()
     }
 
     private fun showExcelSheet(tabIndex: Int) {
-        val tab = tabs.getOrNull(tabIndex) ?: return
-        val data = loadSheet(tab)
+        if (tabs.getOrNull(tabIndex) == null) return
+        val data = loadSheet()
         val colors = listOf(
             Color.rgb(229, 242, 255), Color.rgb(229, 249, 232),
             Color.rgb(255, 242, 218), Color.rgb(244, 232, 255),
@@ -666,7 +666,7 @@ class MainActivity : Activity() {
             }
         tools.addView(sheetButton("+ Row", Color.rgb(25, 150, 75)) {
             data.rows.add(MutableList(data.columns) { "" })
-            saveSheet(tab, data); showExcelSheet(tabIndex)
+            saveSheet(data); showExcelSheet(tabIndex)
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(sheetButton("+ Column", Color.rgb(35, 105, 205)) {
             data.columns++
@@ -792,7 +792,7 @@ class MainActivity : Activity() {
         }
         panel.addView(footer)
         android.app.AlertDialog.Builder(this)
-            .setTitle("Excel Sheet  •  ${tab.customName ?: tab.title}")
+            .setTitle("Excel Sheet")
             .setView(panel)
             .setPositiveButton("Close", null)
             .setNeutralButton("Clear Sheet", null)
@@ -800,11 +800,11 @@ class MainActivity : Activity() {
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
                         android.app.AlertDialog.Builder(this)
-                            .setTitle("Clear this tab's sheet?")
-                            .setMessage("All spreadsheet cells for this tab will be cleared. Browser data and other tabs are not affected.")
+                            .setTitle("Clear the shared sheet?")
+                            .setMessage("All spreadsheet cells in the app sheet will be cleared.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Clear") { _, _ ->
-                                prefs.edit().remove("sheet_data_${tab.id}").apply()
+                                prefs.edit().remove("sheet_data_global").apply()
                                 dialog.dismiss()
                                 showExcelSheet(tabIndex)
                             }.show()
