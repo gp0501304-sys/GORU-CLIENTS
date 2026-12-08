@@ -56,6 +56,9 @@ class MainActivity : Activity() {
 
     private val panelProfileName = "goru_phonyva_panel"
     private var panelWebView: WebView? = null
+    private var panelDialogOpen = false
+    private val panelDesktopMode: Boolean
+        get() = prefs.getBoolean("panel_desktop_mode", false)
     private val panelUrl: String
         get() = prefs.getString("panel_start_url", "https://panel.phonyva.com/") ?: "https://panel.phonyva.com/"
     private val panelUrlLocked: Boolean
@@ -264,13 +267,16 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Update Android System WebView to use the separate Panel tab", Toast.LENGTH_LONG).show()
             return
         }
-        val webView = WebView(this)
-        try {
-            WebViewCompat.setProfile(webView, panelProfileName)
-        } catch (e: Exception) {
-            webView.destroy()
-            Toast.makeText(this, "Could not open the separate Panel profile: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
-            return
+        val isNewPanelView = panelWebView == null
+        val webView = panelWebView ?: WebView(this).also { created ->
+            try {
+                WebViewCompat.setProfile(created, panelProfileName)
+                panelWebView = created
+            } catch (e: Exception) {
+                created.destroy()
+                Toast.makeText(this, "Could not open the separate Panel profile: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
+                return
+            }
         }
         webView.setBackgroundColor(Color.WHITE)
         webView.visibility = View.VISIBLE
@@ -287,6 +293,7 @@ class MainActivity : Activity() {
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
         webView.settings.setSupportMultipleWindows(false)
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+        applyPanelDesktopMode(webView)
         android.webkit.CookieManager.getInstance().setAcceptCookie(true)
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
@@ -297,7 +304,7 @@ class MainActivity : Activity() {
             minimumHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
         }
         val loadingStatus = TextView(this).apply {
-            text = "Connecting to Panel…"
+            text = if (isNewPanelView) "Connecting to Panel…" else "Resuming Panel…"
             textSize = 11f
             setTextColor(Color.DKGRAY)
             setPadding(dp(6), dp(2), dp(6), dp(4))
@@ -337,6 +344,7 @@ class MainActivity : Activity() {
 
             override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                 loadingStatus.text = "Panel display process stopped. Close and reopen Panel."
+                if (panelWebView === view) panelWebView = null
                 return true
             }
         }
@@ -375,7 +383,19 @@ class MainActivity : Activity() {
             Toast.makeText(this, if (next) "Panel starting URL locked" else "Panel starting URL unlocked", Toast.LENGTH_SHORT).show()
         }
         controls.addView(lockButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val desktopButton = actionButton(if (panelDesktopMode) "Desktop: ON" else "Desktop: OFF") { }
+        desktopButton.setOnClickListener {
+            val next = !panelDesktopMode
+            prefs.edit().putBoolean("panel_desktop_mode", next).apply()
+            applyPanelDesktopMode(webView)
+            desktopButton.text = if (next) "Desktop: ON" else "Desktop: OFF"
+            val currentUrl = webView.url
+            if (!currentUrl.isNullOrBlank()) webView.reload()
+            Toast.makeText(this, if (next) "Desktop view enabled" else "Mobile view enabled", Toast.LENGTH_SHORT).show()
+        }
+        controls.addView(desktopButton, LinearLayout.LayoutParams(0, dp(44), 1f))
         panel.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
+        (webView.parent as? ViewGroup)?.removeView(webView)
         panel.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val dialog = android.app.AlertDialog.Builder(this)
@@ -384,13 +404,13 @@ class MainActivity : Activity() {
             .setNegativeButton("Close", null)
             .create()
         dialog.setOnDismissListener {
-            webView.stopLoading()
             webView.onPause()
             (webView.parent as? ViewGroup)?.removeView(webView)
-            webView.destroy()
-            if (panelWebView === webView) panelWebView = null
+            // Keep this WebView instance alive so the next open resumes the same page,
+            // navigation history, form state and in-memory website session.
+            panelDialogOpen = false
         }
-        panelWebView = webView
+        panelDialogOpen = true
         dialog.show()
         dialog.window?.apply {
             setLayout(
@@ -405,9 +425,22 @@ class MainActivity : Activity() {
         }
         webView.onResume()
         webView.requestFocus(View.FOCUS_DOWN)
-        webView.loadUrl(panelUrl)
+        if (isNewPanelView || webView.url.isNullOrBlank() || webView.url == "about:blank") {
+            webView.loadUrl(panelUrl)
+        }
         changeUrlButton.isEnabled = !panelUrlLocked
         changeUrlButton.alpha = if (panelUrlLocked) 0.5f else 1f
+    }
+
+    private fun applyPanelDesktopMode(webView: WebView) {
+        val desktop = panelDesktopMode
+        webView.settings.userAgentString = if (desktop) {
+            mobileUserAgent.replace(" Mobile", "").replace("; wv", "")
+        } else {
+            mobileUserAgent
+        }
+        webView.settings.useWideViewPort = desktop
+        webView.settings.loadWithOverviewMode = desktop
     }
 
     private fun editPanelUrl(webView: WebView) {
@@ -1325,12 +1358,14 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activeWebView?.onPause()
+        if (panelDialogOpen) panelWebView?.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         activeWebView?.onResume()
+        if (panelDialogOpen) panelWebView?.onResume()
     }
 
     override fun onDestroy() {
@@ -1339,6 +1374,11 @@ class MainActivity : Activity() {
             it.destroy()
         }
         activeWebView = null
+        panelWebView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+        panelWebView = null
         super.onDestroy()
     }
 }
