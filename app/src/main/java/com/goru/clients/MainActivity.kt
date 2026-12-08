@@ -300,15 +300,13 @@ class MainActivity : Activity() {
             }
         }
         controls.addView(changeUrlButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-        val lockButton = actionButton(if (panelUrlLocked) "URL Locked" else "Lock URL") {
+        val lockButton = actionButton(if (panelUrlLocked) "URL Locked" else "Lock URL") { }
+        lockButton.setOnClickListener {
             val next = !panelUrlLocked
             prefs.edit().putBoolean("panel_start_url_locked", next).apply()
-            lockButtonLabelUpdate@ run {
-                // Refresh the controls to show the current lock state.
-                lockButton.text = if (next) "URL Locked" else "Lock URL"
-                changeUrlButton.isEnabled = !next
-                changeUrlButton.alpha = if (next) 0.5f else 1f
-            }
+            lockButton.text = if (next) "URL Locked" else "Lock URL"
+            changeUrlButton.isEnabled = !next
+            changeUrlButton.alpha = if (next) 0.5f else 1f
             Toast.makeText(this, if (next) "Panel starting URL locked" else "Panel starting URL unlocked", Toast.LENGTH_SHORT).show()
         }
         controls.addView(lockButton, LinearLayout.LayoutParams(0, dp(44), 1f))
