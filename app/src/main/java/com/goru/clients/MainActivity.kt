@@ -321,6 +321,18 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 loadingStatus.text = "Loaded: ${url ?: panelUrl}"
+                if (panelDesktopMode && view != null) {
+                    // Some responsive sites still use a phone-width CSS viewport even
+                    // after receiving a desktop User-Agent. Set a desktop-sized viewport
+                    // after each navigation so their desktop breakpoints are activated.
+                    view.evaluateJavascript(
+                        "(function(){try{var metas=document.querySelectorAll('meta[name=\\\"viewport\\\"]');" +
+                            "if(metas.length){metas.forEach(function(m){m.setAttribute('content','width=1280, initial-scale=1.0, user-scalable=yes');});}" +
+                            "else{var m=document.createElement('meta');m.name='viewport';m.content='width=1280, initial-scale=1.0, user-scalable=yes';document.head.appendChild(m);}" +
+                            "window.dispatchEvent(new Event('resize'));}catch(e){}})();",
+                        null
+                    )
+                }
             }
 
             override fun onReceivedError(
@@ -446,7 +458,7 @@ class MainActivity : Activity() {
         // Use a real desktop OS/browser identity. Merely removing "Mobile" from
         // Android's UA still identifies the device as Android to responsive sites.
         webView.settings.userAgentString = if (desktop) {
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
         } else {
             mobileUserAgent
         }
