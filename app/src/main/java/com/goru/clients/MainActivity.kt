@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var panel: LinearLayout
     private lateinit var address: EditText
     private lateinit var lock: Button
+    private lateinit var lockedAddress: TextView
     private var active = 0
     private var profileWarningShown = false
     private val supportsProfiles get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -60,26 +61,50 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(4, 4, 4, 4)
         }
+        strip.setBackgroundColor(0xFF202733.toInt())
         val tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = true
             isFillViewport = false
-            addView(strip, ViewGroup.LayoutParams(-2, -2))
+            setBackgroundColor(0xFF202733.toInt())
+            addView(strip, ViewGroup.LayoutParams(-2, -1))
         }
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF202733.toInt())
+        }
+        val newTabButton = Button(this).apply {
+            text = "+ New"
+            isAllCaps = false
+            textSize = 13f
+            setOnClickListener { addTab() }
+        }
+        tabBar.addView(newTabButton, LinearLayout.LayoutParams(78, -1))
+        tabBar.addView(tabsScroll, LinearLayout.LayoutParams(0, -1, 1f))
         webArea = FrameLayout(this)
-        column.addView(tabsScroll, LinearLayout.LayoutParams(-1, 52))
+        column.addView(tabBar, LinearLayout.LayoutParams(-1, 58))
         column.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
         val floating = Button(this).apply {
-            text = "＋"; textSize = 22f
+            text = "URL"
+            textSize = 14f
+            isAllCaps = false
+            contentDescription = "Open Address Lock Panel"
+            elevation = 12f
             setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         }
-        root.addView(floating, FrameLayout.LayoutParams(58, 58, Gravity.END or Gravity.BOTTOM).apply {
+        root.addView(floating, FrameLayout.LayoutParams(72, 60, Gravity.END or Gravity.BOTTOM).apply {
             setMargins(0, 0, 18, 22)
         })
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF252B35.toInt()); visibility = View.GONE
         }
+        panel.addView(TextView(this).apply {
+            text = "Address Lock Panel"
+            textSize = 18f
+            setTextColor(-1)
+            setPadding(4, 0, 4, 8)
+        })
         address = EditText(this).apply {
             hint = "Website address"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_GO
             setTextColor(-1); setHintTextColor(0xFFB0B7C3.toInt())
@@ -88,6 +113,12 @@ class MainActivity : Activity() {
             }
         }
         panel.addView(address)
+        lockedAddress = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFFD1D8E0.toInt())
+            setPadding(4, 6, 4, 6)
+        }
+        panel.addView(lockedAddress)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val go = Button(this).apply { text = "Open"; setOnClickListener { openAddress() } }
         lock = Button(this).apply { text = "Lock website"; setOnClickListener { toggleLock() } }
@@ -188,21 +219,20 @@ class MainActivity : Activity() {
         (tab.web?.parent as? ViewGroup)?.removeView(tab.web)
         tab.web?.let { webArea.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         address.setText(tab.url)
-        lock.text = if (tab.locked) "Unlock website" else "Lock website"
+        lock.text = if (tab.locked) "Unlock Website" else "Lock Website"
+        lockedAddress.text = if (tab.locked) "Locked address: ${tab.lockedUrl ?: tab.url}" else "No website address is locked for this tab."
         drawTabs(); save()
     }
 
     private fun drawTabs() {
         strip.removeAllViews()
-        strip.addView(Button(this).apply {
-            text = "+ New"
-            isAllCaps = false
-            setOnClickListener { addTab() }
-        }, LinearLayout.LayoutParams(-2, 48))
         tabs.forEachIndexed { index, tab ->
             strip.addView(Button(this).apply {
                 text = (if (index == active) "● " else "") + tab.name
                 isAllCaps = false
+                textSize = 13f
+                minWidth = 110
+                setPadding(12, 0, 12, 0)
                 setOnClickListener { active = index; showTab() }
                 setOnLongClickListener { active = index; showTab(); renameTab(); true }
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
@@ -231,7 +261,8 @@ class MainActivity : Activity() {
         val tab = tabs.getOrNull(active) ?: return
         tab.locked = !tab.locked
         tab.lockedUrl = if (tab.locked) tab.url else null
-        lock.text = if (tab.locked) "Unlock website" else "Lock website"
+        lock.text = if (tab.locked) "Unlock Website" else "Lock Website"
+        lockedAddress.text = if (tab.locked) "Locked address: ${tab.lockedUrl ?: tab.url}" else "No website address is locked for this tab."
         save()
         Toast.makeText(this, if (tab.locked) "Website address saved as locked" else "Website unlocked",
             Toast.LENGTH_SHORT).show()
