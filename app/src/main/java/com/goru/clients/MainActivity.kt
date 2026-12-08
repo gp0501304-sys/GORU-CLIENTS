@@ -664,6 +664,16 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setBackgroundTintList(android.content.res.ColorStateList.valueOf(color))
             }
+
+        // Keep only one sheet dialog alive. Rebuilds must close the previous view
+        // so an older, stale sheet cannot remain visible underneath the refreshed one.
+        var sheetDialog: android.app.AlertDialog? = null
+        fun refreshSheet() {
+            saveSheet(data)
+            sheetDialog?.dismiss()
+            showExcelSheet(tabIndex)
+        }
+
         tools.addView(sheetButton("+ Row", Color.rgb(25, 150, 75)) {
             data.rows.add(MutableList(data.columns) { "" })
             refreshSheet()
@@ -671,7 +681,7 @@ class MainActivity : Activity() {
         tools.addView(sheetButton("+ Column", Color.rgb(35, 105, 205)) {
             data.columns++
             data.rows.forEach { it.add("") }
-            saveSheet(data); showExcelSheet(tabIndex)
+            refreshSheet()
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(sheetButton("- Column", Color.rgb(190, 105, 35)) {
             if (data.columns <= 1) {
@@ -699,15 +709,6 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         panel.addView(tools)
-
-        // Keep only one sheet dialog alive. Rebuilds must close the previous view
-        // so an older, stale sheet cannot remain visible underneath the refreshed one.
-        var sheetDialog: android.app.AlertDialog? = null
-        fun refreshSheet() {
-            saveSheet(data)
-            sheetDialog?.dismiss()
-            showExcelSheet(tabIndex)
-        }
 
         val horizontal = HorizontalScrollView(this).apply { isFillViewport = false }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
