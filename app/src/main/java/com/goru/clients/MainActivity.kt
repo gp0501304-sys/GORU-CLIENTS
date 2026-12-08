@@ -1,0 +1,238 @@
+package com.goru.clients
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.*
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.util.UUID
+
+class MainActivity : Activity() {
+    data class Tab(val id: String, var name: String, var url: String, var locked: Boolean,
+                   var web: WebView? = null, var profile: Profile? = null)
+
+    private val tabs = mutableListOf<Tab>()
+    private val prefs by lazy { getSharedPreferences("goru_tabs", MODE_PRIVATE) }
+    private lateinit var root: FrameLayout
+    private lateinit var strip: LinearLayout
+    private lateinit var webArea: FrameLayout
+    private lateinit var panel: LinearLayout
+    private lateinit var address: EditText
+    private lateinit var lock: Button
+    private var active = 0
+    private val supportsProfiles get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        restore()
+        if (tabs.isEmpty()) addTab()
+        showTab()
+    }
+
+    private fun buildUi() {
+        root = FrameLayout(this).apply { setBackgroundColor(0xFF101318.toInt()) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(4, 4, 4, 4) }
+        webArea = FrameLayout(this)
+        column.addView(strip, LinearLayout.LayoutParams(-1, -2))
+        column.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(column, FrameLayout.LayoutParams(-1, -1))
+        val floating = Button(this).apply {
+            text = "＋"; textSize = 22f
+            setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        }
+        root.addView(floating, FrameLayout.LayoutParams(58, 58, Gravity.END or Gravity.BOTTOM).apply {
+            setMargins(0, 0, 18, 22)
+        })
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(12, 12, 12, 12)
+            setBackgroundColor(0xFF252B35.toInt()); visibility = View.GONE
+        }
+        address = EditText(this).apply {
+            hint = "Website address"; singleLine = true; imeOptions = EditorInfo.IME_ACTION_GO
+            setTextColor(-1); setHintTextColor(0xFFB0B7C3.toInt())
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_GO) { openAddress(); true } else false
+            }
+        }
+        panel.addView(address)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val go = Button(this).apply { text = "Open"; setOnClickListener { openAddress() } }
+        lock = Button(this).apply { text = "Lock website"; setOnClickListener { toggleLock() } }
+        val rename = Button(this).apply { text = "Rename"; setOnClickListener { renameTab() } }
+        val clear = Button(this).apply { text = "Clear tab data"; setOnClickListener { clearTabData() } }
+        row.addView(go, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(lock, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(row)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(rename, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(clear, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(row2)
+        root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            setMargins(12, 12, 12, 90)
+        })
+        setContentView(root)
+    }
+
+    private fun restore() {
+        try {
+            val data = JSONArray(prefs.getString("tabs", "[]"))
+            for (i in 0 until data.length()) {
+                val o = data.getJSONObject(i)
+                tabs += Tab(o.optString("id", UUID.randomUUID().toString()),
+                    o.optString("name", "Tab ${i + 1}"),
+                    o.optString("url", "https://www.google.com"),
+                    o.optBoolean("locked", false))
+            }
+            active = prefs.getInt("active", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        } catch (_: Exception) { tabs.clear() }
+    }
+
+    private fun save() {
+        val array = JSONArray()
+        tabs.forEach { t -> array.put(JSONObject().apply {
+            put("id", t.id); put("name", t.name); put("url", t.url); put("locked", t.locked)
+        }) }
+        prefs.edit().putString("tabs", array.toString()).putInt("active", active).apply()
+    }
+
+    private fun addTab() {
+        tabs += Tab(UUID.randomUUID().toString(), "Tab ${tabs.size + 1}", "https://www.google.com", false)
+        active = tabs.lastIndex
+        createWeb(tabs[active]); save(); showTab()
+    }
+
+    private fun createWeb(tab: Tab) {
+        if (tab.web != null) return
+        val view = WebView(this)
+        view.settings.javaScriptEnabled = true
+        view.settings.domStorageEnabled = true
+        view.webChromeClient = WebChromeClient()
+        view.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String) {
+                tab.url = url
+                if (tab.name.startsWith("Tab ")) {
+                    URI(url).host?.takeIf { it.isNotBlank() }?.let { tab.name = it.removePrefix("www.") }
+                }
+                save(); drawTabs()
+                if (tabs.getOrNull(active) === tab) address.setText(url)
+            }
+        }
+        if (supportsProfiles) {
+            try {
+                val p = ProfileStore.getInstance().getOrCreateProfile("goru_" + tab.id.replace("-", ""))
+                WebViewCompat.setProfile(view, p.name)
+                tab.profile = p
+            } catch (_: Exception) {
+                Toast.makeText(this, "This WebView does not support separate tab sessions.", Toast.LENGTH_LONG).show()
+            }
+        }
+        tab.web = view
+        view.loadUrl(tab.url)
+    }
+
+    private fun showTab() {
+        val tab = tabs.getOrNull(active) ?: return
+        createWeb(tab)
+        webArea.removeAllViews()
+        (tab.web?.parent as? ViewGroup)?.removeView(tab.web)
+        tab.web?.let { webArea.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        address.setText(tab.url)
+        lock.text = if (tab.locked) "Unlock website" else "Lock website"
+        drawTabs(); save()
+    }
+
+    private fun drawTabs() {
+        strip.removeAllViews()
+        strip.addView(Button(this).apply { text = "+"; setOnClickListener { addTab() } },
+            LinearLayout.LayoutParams(48, 48))
+        tabs.forEachIndexed { index, tab ->
+            strip.addView(Button(this).apply {
+                text = (if (index == active) "● " else "") + tab.name
+                isAllCaps = false
+                setOnClickListener { active = index; showTab() }
+                setOnLongClickListener { active = index; showTab(); renameTab(); true }
+            }, LinearLayout.LayoutParams(0, 48, 1f))
+        }
+    }
+
+    private fun openAddress() {
+        val tab = tabs.getOrNull(active) ?: return
+        val raw = address.text.toString().trim()
+        if (raw.isBlank()) return
+        val url = when {
+            raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
+            raw.contains(" ") || !raw.contains(".") ->
+                "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
+            else -> "https://$raw"
+        }
+        tab.url = url; tab.web?.loadUrl(url); panel.visibility = View.GONE; save()
+    }
+
+    private fun toggleLock() {
+        val tab = tabs.getOrNull(active) ?: return
+        tab.locked = !tab.locked
+        lock.text = if (tab.locked) "Unlock website" else "Lock website"
+        save()
+        Toast.makeText(this, if (tab.locked) "Website address saved as locked" else "Website unlocked",
+            Toast.LENGTH_SHORT).show()
+    }
+
+    private fun renameTab() {
+        val tab = tabs.getOrNull(active) ?: return
+        val field = EditText(this).apply { setText(tab.name); setSelection(text.length) }
+        AlertDialog.Builder(this).setTitle("Rename tab").setView(field)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                field.text.toString().trim().takeIf { it.isNotEmpty() }?.let { tab.name = it }
+                save(); drawTabs()
+            }.show()
+    }
+
+    private fun clearTabData() {
+        val tab = tabs.getOrNull(active) ?: return
+        AlertDialog.Builder(this).setTitle("Clear this tab's data?")
+            .setMessage("Removes cookies and website storage for this tab's profile. The tab name and saved address remain.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
+                val p = tab.profile
+                if (p == null) {
+                    Toast.makeText(this, "Per-tab clearing requires WebView multi-profile support.", Toast.LENGTH_LONG).show()
+                } else {
+                    p.cookieManager.removeAllCookies {
+                        p.webStorage.deleteAllData()
+                        runOnUiThread {
+                            tab.web?.reload()
+                            Toast.makeText(this, "Cookies and site storage cleared", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }.show()
+    }
+
+    @Deprecated("Deprecated in Android, retained for back navigation compatibility")
+    override fun onBackPressed() {
+        val web = tabs.getOrNull(active)?.web
+        if (web?.canGoBack() == true) web.goBack() else super.onBackPressed()
+    }
+
+    override fun onPause() {
+        tabs.forEach { it.web?.url?.let { url -> it.url = url } }
+        save(); super.onPause()
+    }
+
+    override fun onDestroy() { save(); super.onDestroy() }
+}
