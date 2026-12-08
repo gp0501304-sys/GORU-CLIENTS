@@ -117,7 +117,7 @@ class MainActivity : Activity() {
         val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         addressBar = EditText(this).apply {
             hint = "Search or enter website"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setPadding(dp(12), 0, dp(8), 0)
             setBackgroundColor(Color.WHITE)
