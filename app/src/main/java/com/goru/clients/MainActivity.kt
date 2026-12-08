@@ -285,9 +285,8 @@ class MainActivity : Activity() {
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
         webView.settings.setSupportMultipleWindows(false)
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-        val panelCookies = WebViewCompat.getCookieManager(panelProfileName)
-        panelCookies.setAcceptCookie(true)
-        panelCookies.setAcceptThirdPartyCookies(webView, true)
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
