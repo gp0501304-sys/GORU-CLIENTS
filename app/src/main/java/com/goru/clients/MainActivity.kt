@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
+import android.view.WindowManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -37,6 +38,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor = 0xFF101318.toInt()
+        window.navigationBarColor = 0xFF101318.toInt()
+        window.decorView.systemUiVisibility = 0
         buildUi()
         restore()
         if (tabs.isEmpty()) addTab()
@@ -44,11 +49,22 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        root = FrameLayout(this).apply { setBackgroundColor(0xFF101318.toInt()) }
+        root = FrameLayout(this).apply {
+            setBackgroundColor(0xFF101318.toInt())
+            fitsSystemWindows = true
+        }
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(4, 4, 4, 4) }
+        strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(4, 4, 4, 4)
+        }
+        val tabsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = true
+            fillViewport = false
+            addView(strip, ViewGroup.LayoutParams(-2, -2))
+        }
         webArea = FrameLayout(this)
-        column.addView(strip, LinearLayout.LayoutParams(-1, -2))
+        column.addView(tabsScroll, LinearLayout.LayoutParams(-1, 52))
         column.addView(webArea, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
         val floating = Button(this).apply {
@@ -161,15 +177,18 @@ class MainActivity : Activity() {
 
     private fun drawTabs() {
         strip.removeAllViews()
-        strip.addView(Button(this).apply { text = "+"; setOnClickListener { addTab() } },
-            LinearLayout.LayoutParams(48, 48))
+        strip.addView(Button(this).apply {
+            text = "+ New"
+            isAllCaps = false
+            setOnClickListener { addTab() }
+        }, LinearLayout.LayoutParams(-2, 48))
         tabs.forEachIndexed { index, tab ->
             strip.addView(Button(this).apply {
                 text = (if (index == active) "● " else "") + tab.name
                 isAllCaps = false
                 setOnClickListener { active = index; showTab() }
                 setOnLongClickListener { active = index; showTab(); renameTab(); true }
-            }, LinearLayout.LayoutParams(0, 48, 1f))
+            }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
     }
 
