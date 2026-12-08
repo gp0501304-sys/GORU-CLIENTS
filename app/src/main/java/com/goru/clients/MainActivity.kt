@@ -671,7 +671,7 @@ class MainActivity : Activity() {
         tools.addView(sheetButton("+ Column", Color.rgb(35, 105, 205)) {
             data.columns++
             data.rows.forEach { it.add("") }
-            saveSheet(tab, data); showExcelSheet(tabIndex)
+            saveSheet(data); showExcelSheet(tabIndex)
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(sheetButton("- Column", Color.rgb(190, 105, 35)) {
             if (data.columns <= 1) {
@@ -683,7 +683,7 @@ class MainActivity : Activity() {
                     .setItems(options) { _, which ->
                         data.columns--
                         data.rows.forEach { if (which < it.size) it.removeAt(which) }
-                        saveSheet(tab, data)
+                        saveSheet(data)
                         showExcelSheet(tabIndex)
                     }.show()
             }
@@ -695,7 +695,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Remove") { _, _ ->
                         data.rows.removeAt(data.rows.lastIndex)
-                        saveSheet(tab, data); showExcelSheet(tabIndex)
+                        saveSheet(data); showExcelSheet(tabIndex)
                     }.show()
             }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -752,7 +752,7 @@ class MainActivity : Activity() {
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Save") { _, _ ->
                                 data.rows[rowIndex][col] = editor.text.toString()
-                                saveSheet(tab, data)
+                                saveSheet(data)
                                 showExcelSheet(tabIndex)
                             }.show()
                         true
