@@ -343,22 +343,53 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 if (!profileSupported || !clearSupported) {
-                    Toast.makeText(this, "Update Android System WebView to support complete per-tab data clearing.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "This WebView version does not support complete per-tab data clearing. Update Android System WebView or Chrome.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 try {
                     val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_${tab.id}")
-                    statusText.text = "Clearing data for Tab ${index + 1}…"
-                    WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable {
-                        if (tabs.getOrNull(selectedIndex)?.id == tab.id) {
-                            activeWebView?.clearHistory()
-                            activeWebView?.loadUrl(tab.url)
+                    statusText.text = "Clearing cookies, cache and site data for Tab ${index + 1}…"
+
+                    // Clear this profile's HTTP cache using a WebView attached to this profile.
+                    val cacheView = if (tabs.getOrNull(selectedIndex)?.id == tab.id && activeWebView != null) {
+                        activeWebView!!
+                    } else {
+                        WebView(this).also { WebViewCompat.setProfile(it, "goru_${tab.id}") }
+                    }
+                    cacheView.clearCache(true)
+                    cacheView.clearFormData()
+                    cacheView.clearHistory()
+
+                    var finished = 0
+                    var failed = false
+                    fun finishPart(ok: Boolean) {
+                        runOnUiThread {
+                            if (!ok) failed = true
+                            finished++
+                            if (finished == 2) {
+                                if (cacheView !== activeWebView) cacheView.destroy()
+                                if (tabs.getOrNull(selectedIndex)?.id == tab.id) {
+                                    activeWebView?.clearHistory()
+                                    activeWebView?.clearCache(true)
+                                    activeWebView?.loadUrl(tab.url)
+                                }
+                                if (failed) {
+                                    statusText.text = "Some Tab ${index + 1} data could not be cleared"
+                                    Toast.makeText(this, "Could not completely clear tab data. Update Android System WebView and try again.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    statusText.text = "Tab ${index + 1}: cookies, cache and website data cleared"
+                                    Toast.makeText(this, "Tab ${index + 1} data cleared", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         }
-                        statusText.text = "Tab ${index + 1}: cookies, cache and website data cleared"
-                        Toast.makeText(this, "Tab ${index + 1} data cleared", Toast.LENGTH_SHORT).show()
-                    })
+                    }
+
+                    // CookieManager is profile-specific in AndroidX WebKit multi-profile mode.
+                    profile.cookieManager.removeAllCookies { success -> finishPart(success) }
+                    WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable { finishPart(true) })
                 } catch (e: Exception) {
                     statusText.text = "Could not clear tab data: ${e.message ?: "WebView error"}"
+                    Toast.makeText(this, statusText.text, Toast.LENGTH_LONG).show()
                 }
             }
             .show()
