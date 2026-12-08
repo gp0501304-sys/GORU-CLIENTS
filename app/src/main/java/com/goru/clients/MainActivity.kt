@@ -386,6 +386,8 @@ class MainActivity : Activity() {
         }
         webView.settings.javaScriptEnabled = true
         webView.settings.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
+        webView.settings.useWideViewPort = tab.desktopMode
+        webView.settings.loadWithOverviewMode = tab.desktopMode
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.loadsImagesAutomatically = true
@@ -440,7 +442,11 @@ class MainActivity : Activity() {
     private fun toggleDesktopView() {
         val tab = tabs.getOrNull(selectedIndex) ?: return
         tab.desktopMode = !tab.desktopMode
-        activeWebView?.settings?.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
+        activeWebView?.settings?.let { settings ->
+            settings.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
+            settings.useWideViewPort = tab.desktopMode
+            settings.loadWithOverviewMode = tab.desktopMode
+        }
         saveTabs()
         updateDesktopViewButton()
         activeWebView?.reload()
