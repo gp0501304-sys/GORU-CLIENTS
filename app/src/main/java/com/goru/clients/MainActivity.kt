@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         val go = Button(this).apply { text = "Open"; setOnClickListener { openAddress() } }
         lock = Button(this).apply { text = "Lock website"; setOnClickListener { toggleLock() } }
         val rename = Button(this).apply { text = "Rename"; setOnClickListener { renameTab() } }
-        val clear = Button(this).apply { text = "Clear tab data"; setOnClickListener { clearTabData() } }
+        val clear = Button(this).apply { text = "Clear ALL data"; setOnClickListener { clearTabData() } }
         row.addView(go, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(lock, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(row)
@@ -281,28 +281,24 @@ class MainActivity : Activity() {
 
     private fun clearTabData() {
         val tab = tabs.getOrNull(active) ?: return
-        AlertDialog.Builder(this).setTitle("Clear this tab's data?")
-            .setMessage("Removes cookies and website storage for this tab's isolated profile. Other tabs' profiles and login sessions are kept. The tab name and saved address remain.")
-            .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
-                val p = tab.profile
-                if (p == null) {
-                    Toast.makeText(this, "Per-tab clearing requires WebView multi-profile support.", Toast.LENGTH_LONG).show()
+        AlertDialog.Builder(this).setTitle("Clear ALL data for this tab?")
+            .setMessage("This clears this tab's isolated profile data: cookies, website login/session storage, local storage, and network cache. Other tabs and their sessions are not affected. The tab name and saved address remain. The page will reload afterward.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Clear ALL") { _, _ ->
+                val profile = tab.profile
+                if (profile == null) {
+                    Toast.makeText(this, "This tab has no isolated profile, so its data was not cleared.", Toast.LENGTH_LONG).show()
+                } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                    Toast.makeText(this, "Update Android System WebView/Chrome to support complete per-tab data clearing. No data was cleared.", Toast.LENGTH_LONG).show()
                 } else {
-                    p.cookieManager.removeAllCookies {
+                    // DELETE_BROWSING_DATA clears the data belonging to this Profile's
+                    // WebStorage, including network cache, cookies and JavaScript storage.
+                    WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable {
                         runOnUiThread {
-                            val finishClear = {
-                                tab.web?.reload()
-                                Toast.makeText(this, "This tab's cookies and website storage cleared", Toast.LENGTH_SHORT).show()
-                            }
-                            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-                                WebStorageCompat.deleteBrowsingData(p.webStorage, Runnable { finishClear() })
-                            } else {
-                                // Older WebView fallback: clears the profile's WebStorage API data.
-                                p.webStorage.deleteAllData()
-                                finishClear()
-                            }
+                            tab.web?.clearHistory()
+                            tab.web?.reload()
+                            Toast.makeText(this, "This tab's cookies, site data and cache were cleared.", Toast.LENGTH_LONG).show()
                         }
-                    }
+                    })
                 }
             }.show()
     }
