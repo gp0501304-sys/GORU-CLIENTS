@@ -281,13 +281,55 @@ class MainActivity : Activity() {
         webView.settings.loadsImagesAutomatically = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
         webView.settings.setSupportMultipleWindows(false)
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
+        webView.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
+        val loadingStatus = TextView(this).apply {
+            text = "Connecting to Panel…"
+            textSize = 11f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(6), dp(2), dp(6), dp(4))
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                loadingStatus.text = "Loading: ${url ?: panelUrl}"
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                loadingStatus.text = "Loaded: ${url ?: panelUrl}"
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    loadingStatus.text = "Could not load Panel: ${error?.description ?: "Network error"}. Check internet and try again."
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true) {
+                    loadingStatus.text = "Website returned HTTP ${errorResponse?.statusCode ?: "error"}"
+                }
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (newProgress < 100) loadingStatus.text = "Loading Panel… $newProgress%"
+            }
+        }
+        panel.addView(loadingStatus, LinearLayout.LayoutParams(-1, dp(24)))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
