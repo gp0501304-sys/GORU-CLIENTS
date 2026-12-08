@@ -38,7 +38,8 @@ private data class BrowserTab(
     var title: String = "New tab",
     var customName: String? = null,
     var lockedAddress: String? = null,
-    var desktopMode: Boolean = false
+    var desktopMode: Boolean = false,
+    var isPanel: Boolean = false
 )
 
 class MainActivity : Activity() {
@@ -46,10 +47,6 @@ class MainActivity : Activity() {
     private val tabs = mutableListOf<BrowserTab>()
     private var selectedIndex = 0
     private var activeWebView: WebView? = null
-    private var panelWebView: WebView? = null
-    private var panelUrl: String = "about:blank"
-    private var panelDesktopMode: Boolean = false
-    private lateinit var panelAddressBar: EditText
     private lateinit var tabStrip: LinearLayout
     private lateinit var browserHost: LinearLayout
     private lateinit var addressBar: EditText
@@ -88,10 +85,22 @@ class MainActivity : Activity() {
                 val array = JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }, item.optBoolean("desktopMode", false)))
+                    val id = item.getString("id")
+                    tabs.add(BrowserTab(id, item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }, item.optBoolean("desktopMode", false), item.optBoolean("isPanel", id == "panel")))
                 }
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
+        }
+        if (tabs.none { it.isPanel }) {
+            val panelUrl = prefs.getString("panel_url", "about:blank") ?: "about:blank"
+            val panelDesktop = prefs.getBoolean("panel_desktop_mode", false)
+            tabs.add(BrowserTab("panel", panelUrl, "Panel", "Panel", null, panelDesktop, true))
+        }
+        // Keep exactly one fixed Panel tab, even if an older saved list contains duplicates.
+        val panelTabs = tabs.filter { it.isPanel }
+        if (panelTabs.size > 1) {
+            val keep = panelTabs.first()
+            tabs.removeAll { it.isPanel && it.id != keep.id }
         }
         if (tabs.isEmpty()) repeat(10) { tabs.add(newTab()) }
         // On every app launch, restore each locked tab to its saved starting address.
@@ -104,7 +113,8 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         val array = JSONArray()
         tabs.forEach { tab ->
-            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: "").put("desktopMode", tab.desktopMode))
+            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: "").put("desktopMode", tab.desktopMode).put("isPanel", tab.isPanel))
+            if (tab.isPanel) prefs.edit().putString("panel_url", tab.url).putBoolean("panel_desktop_mode", tab.desktopMode).apply()
         }
         prefs.edit().putString("tabs", array.toString()).putInt("selected", selectedIndex).apply()
     }
@@ -239,160 +249,7 @@ class MainActivity : Activity() {
         val browserParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
         browserParams.setMargins(dp(12), dp(12), dp(16), dp(78))
         root.addView(floatingBrowser, browserParams)
-        val floatingPanel = Button(this).apply {
-            text = "▣  Panel"
-            textSize = 14f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(105, 75, 165)))
-            elevation = dp(8).toFloat()
-            setPadding(dp(16), 0, dp(16), 0)
-            setOnClickListener { showPanel() }
-        }
-        // Dedicated single Panel session, positioned above Browser.
-        val panelParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
-        panelParams.setMargins(dp(12), dp(12), dp(16), dp(138))
-        root.addView(floatingPanel, panelParams)
         setContentView(root)
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun showPanel() {
-        if (!profileSupported) {
-            Toast.makeText(this, "Update Android System WebView to enable the separate Panel session.", Toast.LENGTH_LONG).show()
-            return
-        }
-        activeWebView?.let { if (it.parent === browserHost) browserHost.removeView(it) }
-        val web = panelWebView ?: WebView(this).also { view ->
-            try {
-                WebViewCompat.setProfile(view, "goru_admin_panel")
-            } catch (e: Exception) {
-                view.destroy()
-                Toast.makeText(this, "Could not create Panel session: ${e.message}", Toast.LENGTH_LONG).show()
-                return
-            }
-            view.settings.javaScriptEnabled = true
-            view.settings.domStorageEnabled = true
-            view.settings.databaseEnabled = true
-            view.settings.setSupportZoom(true)
-            view.settings.builtInZoomControls = true
-            view.settings.displayZoomControls = false
-            view.settings.userAgentString = if (panelDesktopMode) desktopUserAgent() else mobileUserAgent
-            view.settings.useWideViewPort = panelDesktopMode
-            view.settings.loadWithOverviewMode = panelDesktopMode
-            view.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
-                    panelUrl = url
-                    prefs.edit().putString("panel_url", url).apply()
-                    if (::panelAddressBar.isInitialized) panelAddressBar.setText(url.takeUnless { it == "about:blank" } ?: "")
-                }
-            }
-            panelWebView = view
-        }
-        if (web.parent == null) browserHost.addView(web, ViewGroup.LayoutParams(-1, -1))
-        if (web.url.isNullOrBlank() || web.url == "about:blank") {
-            if (panelUrl != "about:blank") web.loadUrl(panelUrl)
-        }
-        statusText.text = "Panel • One dedicated session with separate cookies and website data"
-        showPanelControls()
-    }
-
-    private fun showPanelControls() {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(4))
-        }
-        val addressRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        panelAddressBar = EditText(this).apply {
-            hint = "Enter admin panel or website"
-            setSingleLine(true)
-            textSize = 14f
-            setPadding(dp(12), 0, dp(8), 0)
-            setBackgroundColor(Color.WHITE)
-            setText(panelUrl.takeUnless { it == "about:blank" } ?: "")
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
-                    navigatePanel()
-                    true
-                } else false
-            }
-        }
-        addressRow.addView(panelAddressBar, LinearLayout.LayoutParams(0, dp(48), 1f))
-        addressRow.addView(actionButton("GO") { navigatePanel() }, LinearLayout.LayoutParams(dp(60), dp(46)))
-        panel.addView(addressRow, LinearLayout.LayoutParams(-1, dp(52)))
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        nav.addView(actionButton("‹ Back") { panelWebView?.let { if (it.canGoBack()) it.goBack() } }, weightParams())
-        nav.addView(actionButton("Next ›") { panelWebView?.let { if (it.canGoForward()) it.goForward() } }, weightParams())
-        nav.addView(actionButton("↻ Refresh") { panelWebView?.reload() }, weightParams())
-        panel.addView(nav, LinearLayout.LayoutParams(-1, dp(48)))
-        val options = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        options.addView(actionButton(if (panelDesktopMode) "Desktop View: ON" else "Desktop View: OFF") {
-            panelDesktopMode = !panelDesktopMode
-            prefs.edit().putBoolean("panel_desktop_mode", panelDesktopMode).apply()
-            val panelView = panelWebView
-            if (panelView != null) {
-                val panelSettings = panelView.settings
-                panelSettings.userAgentString = if (panelDesktopMode) desktopUserAgent() else WebSettings.getDefaultUserAgent(this)
-                panelSettings.useWideViewPort = panelDesktopMode
-                panelSettings.loadWithOverviewMode = panelDesktopMode
-                panelView.reload()
-            }
-            showPanelControls()
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        options.addView(actionButton("Clear Data") { clearPanelData() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        panel.addView(options)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Panel • Single Dedicated Tab")
-            .setView(panel)
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun navigatePanel() {
-        val raw = panelAddressBar.text.toString().trim()
-        if (raw.isEmpty()) return
-        val url = when {
-            raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
-            raw.contains(" ") || !raw.contains(".") -> "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
-            else -> "https://$raw"
-        }
-        panelUrl = url
-        prefs.edit().putString("panel_url", url).apply()
-        panelWebView?.loadUrl(url)
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(panelAddressBar.windowToken, 0)
-    }
-
-    private fun clearPanelData() {
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Clear Panel data?")
-            .setMessage("This clears cookies, cache and website storage for the Panel session only. You may be signed out of the admin panel.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clear") { _, _ ->
-                if (!clearSupported) {
-                    Toast.makeText(this, "Update Android System WebView to clear Panel data.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                try {
-                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_admin_panel")
-                    panelWebView?.clearCache(true)
-                    profile.cookieManager.removeAllCookies { }
-                    WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable {
-                        runOnUiThread {
-                            panelWebView?.clearHistory()
-                            if (panelUrl != "about:blank") panelWebView?.loadUrl(panelUrl)
-                            Toast.makeText(this, "Panel cookies and website data cleared", Toast.LENGTH_SHORT).show()
-                        }
-                    })
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Could not clear Panel data: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }.show()
     }
 
     private fun showBrowserControls() {
@@ -563,7 +420,6 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun showTab(index: Int) {
         if (!profileSupported || index !in tabs.indices) return
-        panelWebView?.let { panel -> if (panel.parent === browserHost) browserHost.removeView(panel) }
         activeWebView?.let { old ->
             browserHost.removeView(old)
             old.stopLoading()
@@ -571,7 +427,7 @@ class MainActivity : Activity() {
         }
         selectedIndex = index
         val tab = tabs[index]
-        val profileName = "goru_${tab.id}"
+        val profileName = if (tab.isPanel) "goru_admin_panel" else "goru_${tab.id}"
         val webView = WebView(this)
         try {
             WebViewCompat.setProfile(webView, profileName)
@@ -618,7 +474,7 @@ class MainActivity : Activity() {
         updateDesktopViewButton()
         renderTabs()
         if (tab.url != "about:blank") webView.loadUrl(tab.url)
-        statusText.text = "Tab ${index + 1} • Separate cookies, cache and site storage"
+        statusText.text = if (tab.isPanel) "Panel • Dedicated tab with its own cookies and website data" else "Tab ${index + 1} • Separate cookies, cache and site storage"
         saveTabs()
     }
 
@@ -676,6 +532,10 @@ class MainActivity : Activity() {
     }
 
     private fun closeTab(index: Int) {
+        if (tabs.getOrNull(index)?.isPanel == true) {
+            Toast.makeText(this, "The dedicated Panel tab cannot be deleted", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (tabs.size <= 1) {
             Toast.makeText(this, "At least one tab must remain", Toast.LENGTH_SHORT).show()
             return
@@ -730,14 +590,15 @@ class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 try {
-                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_${tab.id}")
+                    val profileName = if (tab.isPanel) "goru_admin_panel" else "goru_${tab.id}"
+                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(profileName)
                     statusText.text = "Clearing cookies, cache and site data for Tab ${index + 1}…"
 
                     // Clear this profile's HTTP cache using a WebView attached to this profile.
                     val cacheView = if (tabs.getOrNull(selectedIndex)?.id == tab.id && activeWebView != null) {
                         activeWebView!!
                     } else {
-                        WebView(this).also { WebViewCompat.setProfile(it, "goru_${tab.id}") }
+                        WebView(this).also { WebViewCompat.setProfile(it, profileName) }
                     }
                     cacheView.clearCache(true)
                     cacheView.clearFormData()
@@ -1293,11 +1154,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        panelWebView?.let { panel ->
-            (panel.parent as? ViewGroup)?.removeView(panel)
-            panel.destroy()
-        }
-        panelWebView = null
         activeWebView?.let {
             browserHost.removeView(it)
             it.destroy()
