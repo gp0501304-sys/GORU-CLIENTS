@@ -63,7 +63,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF252B35.toInt()); visibility = View.GONE
         }
         address = EditText(this).apply {
-            hint = "Website address"; singleLine = true; imeOptions = EditorInfo.IME_ACTION_GO
+            hint = "Website address"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_GO
             setTextColor(-1); setHintTextColor(0xFFB0B7C3.toInt())
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_GO) { openAddress(); true } else false
