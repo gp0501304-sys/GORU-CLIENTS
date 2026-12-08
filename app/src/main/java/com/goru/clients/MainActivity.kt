@@ -16,6 +16,7 @@ import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebStorageCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var lock: Button
     private var active = 0
+    private var profileWarningShown = false
     private val supportsProfiles get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,6 +139,16 @@ class MainActivity : Activity() {
 
     private fun createWeb(tab: Tab) {
         if (tab.web != null) return
+        // Never silently fall back to Android's shared default WebView profile.
+        if (!supportsProfiles) {
+            if (!profileWarningShown) {
+                profileWarningShown = true
+                Toast.makeText(this,
+                    "Separate tab sessions are not supported by this device's WebView. Update Android System WebView or Chrome to continue.",
+                    Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val view = WebView(this)
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
@@ -151,14 +163,19 @@ class MainActivity : Activity() {
                 if (tabs.getOrNull(active) === tab) address.setText(url)
             }
         }
-        if (supportsProfiles) {
-            try {
-                val p = ProfileStore.getInstance().getOrCreateProfile("goru_" + tab.id.replace("-", ""))
-                WebViewCompat.setProfile(view, p.name)
-                tab.profile = p
-            } catch (_: Exception) {
-                Toast.makeText(this, "This WebView does not support separate tab sessions.", Toast.LENGTH_LONG).show()
-            }
+        try {
+            // Stable profile name is derived from the saved tab ID, so Chromium
+            // reopens the same on-disk browsing profile after app restarts.
+            val profileName = "goru_" + tab.id.replace("-", "")
+            val p = ProfileStore.getInstance().getOrCreateProfile(profileName)
+            WebViewCompat.setProfile(view, p.name)
+            tab.profile = p
+        } catch (_: Exception) {
+            view.destroy()
+            Toast.makeText(this,
+                "Could not create an isolated profile for this tab. The tab was not opened to avoid sharing another tab's login.",
+                Toast.LENGTH_LONG).show()
+            return
         }
         tab.web = view
         view.loadUrl(tab.url)
@@ -234,17 +251,25 @@ class MainActivity : Activity() {
     private fun clearTabData() {
         val tab = tabs.getOrNull(active) ?: return
         AlertDialog.Builder(this).setTitle("Clear this tab's data?")
-            .setMessage("Removes cookies and website storage for this tab's profile. The tab name and saved address remain.")
+            .setMessage("Removes cookies and website storage for this tab's isolated profile. Other tabs' profiles and login sessions are kept. The tab name and saved address remain.")
             .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
                 val p = tab.profile
                 if (p == null) {
                     Toast.makeText(this, "Per-tab clearing requires WebView multi-profile support.", Toast.LENGTH_LONG).show()
                 } else {
                     p.cookieManager.removeAllCookies {
-                        p.webStorage.deleteAllData()
                         runOnUiThread {
-                            tab.web?.reload()
-                            Toast.makeText(this, "Cookies and site storage cleared", Toast.LENGTH_SHORT).show()
+                            val finishClear = {
+                                tab.web?.reload()
+                                Toast.makeText(this, "This tab's cookies and website storage cleared", Toast.LENGTH_SHORT).show()
+                            }
+                            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                                WebStorageCompat.deleteBrowsingData(p.webStorage, Runnable { finishClear() })
+                            } else {
+                                // Older WebView fallback: clears the profile's WebStorage API data.
+                                p.webStorage.deleteAllData()
+                                finishClear()
+                            }
                         }
                     }
                 }
