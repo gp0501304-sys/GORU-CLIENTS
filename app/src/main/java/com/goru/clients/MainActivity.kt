@@ -30,7 +30,8 @@ import java.util.UUID
 private data class BrowserTab(
     val id: String,
     var url: String = "about:blank",
-    var title: String = "New tab"
+    var title: String = "New tab",
+    var customName: String? = null
 )
 
 class MainActivity : Activity() {
@@ -73,7 +74,7 @@ class MainActivity : Activity() {
                 val array = JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}")))
+                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }))
                 }
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
@@ -87,7 +88,7 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         val array = JSONArray()
         tabs.forEach { tab ->
-            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title))
+            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: ""))
         }
         prefs.edit().putString("tabs", array.toString()).putInt("selected", selectedIndex).apply()
     }
@@ -177,11 +178,20 @@ class MainActivity : Activity() {
                 setBackgroundColor(if (index == selectedIndex) Color.rgb(218, 231, 255) else Color.rgb(232, 235, 240))
             }
             val select = TextView(this).apply {
-                text = "Tab ${index + 1}"
-                textSize = 12f
+                text = tab.customName?.takeIf { it.isNotBlank() } ?: "Tab ${index + 1}"
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(25, 35, 55))
-                setPadding(dp(9), dp(9), dp(7), dp(9))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener { showTab(index) }
+            }
+            val rename = TextView(this).apply {
+                text = "Name"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(35, 90, 160))
+                setPadding(dp(5), dp(9), dp(7), dp(9))
+                setOnClickListener { renameTab(index) }
             }
             val clear = TextView(this).apply {
                 text = "Clear"
@@ -199,6 +209,7 @@ class MainActivity : Activity() {
                 setOnClickListener { closeTab(index) }
             }
             item.addView(select)
+            item.addView(rename)
             item.addView(clear)
             item.addView(close)
             val lp = LinearLayout.LayoutParams(-2, dp(40))
@@ -294,6 +305,34 @@ class MainActivity : Activity() {
         else if (wasSelected) selectedIndex = index.coerceAtMost(tabs.lastIndex)
         saveTabs()
         if (wasSelected) showTab(selectedIndex) else renderTabs()
+    }
+
+    private fun renameTab(index: Int) {
+        val tab = tabs.getOrNull(index) ?: return
+        val nameInput = EditText(this).apply {
+            setSingleLine(true)
+            textSize = 16f
+            hint = "Enter tab name"
+            setText(tab.customName ?: "")
+            setSelection(text.length)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Name Tab ${index + 1}")
+            .setView(nameInput)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Reset") { _, _ ->
+                tab.customName = null
+                saveTabs()
+                renderTabs()
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                tab.customName = name.takeIf { it.isNotEmpty() }
+                saveTabs()
+                renderTabs()
+            }
+            .show()
     }
 
     private fun clearTabData(index: Int) {
