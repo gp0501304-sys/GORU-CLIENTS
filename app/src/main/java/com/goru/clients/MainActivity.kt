@@ -32,7 +32,8 @@ private data class BrowserTab(
     val id: String,
     var url: String = "about:blank",
     var title: String = "New tab",
-    var customName: String? = null
+    var customName: String? = null,
+    var lockedAddress: String? = null
 )
 
 class MainActivity : Activity() {
@@ -76,12 +77,14 @@ class MainActivity : Activity() {
                 val array = JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
-                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }))
+                    tabs.add(BrowserTab(item.getString("id"), item.optString("url", "about:blank"), item.optString("title", "Tab ${i + 1}"), item.optString("customName").takeIf { it.isNotBlank() }, item.optString("lockedAddress").takeIf { it.isNotBlank() }))
                 }
                 selectedIndex = prefs.getInt("selected", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
             } catch (_: Exception) { tabs.clear() }
         }
         if (tabs.isEmpty()) repeat(10) { tabs.add(newTab()) }
+        // On every app launch, restore each locked tab to its saved starting address.
+        tabs.forEach { tab -> tab.lockedAddress?.let { tab.url = it } }
         saveTabs()
     }
 
@@ -90,7 +93,7 @@ class MainActivity : Activity() {
     private fun saveTabs() {
         val array = JSONArray()
         tabs.forEach { tab ->
-            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: ""))
+            array.put(JSONObject().put("id", tab.id).put("url", tab.url).put("title", tab.title).put("customName", tab.customName ?: "").put("lockedAddress", tab.lockedAddress ?: ""))
         }
         prefs.edit().putString("tabs", array.toString()).putInt("selected", selectedIndex).apply()
     }
@@ -210,6 +213,26 @@ class MainActivity : Activity() {
             actions.addView(actionButton("Clear Data") {
                 dialog.dismiss()
                 clearTabData(index)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton(if (tab.lockedAddress == null) "Lock URL" else "Unlock") {
+                if (tab.lockedAddress == null) {
+                    val currentAddress = tab.url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    if (currentAddress == null) {
+                        Toast.makeText(this, "Open a website in this tab before locking its address", Toast.LENGTH_SHORT).show()
+                    } else {
+                        tab.lockedAddress = currentAddress
+                        saveTabs()
+                        Toast.makeText(this, "Starting address locked for this tab", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        showTabManager()
+                    }
+                } else {
+                    tab.lockedAddress = null
+                    saveTabs()
+                    Toast.makeText(this, "Starting address unlocked", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                    showTabManager()
+                }
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
             actions.addView(actionButton("×") {
                 dialog.dismiss()
