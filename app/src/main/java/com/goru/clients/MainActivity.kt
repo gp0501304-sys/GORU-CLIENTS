@@ -385,7 +385,7 @@ class MainActivity : Activity() {
                     }
 
                     // CookieManager is profile-specific in AndroidX WebKit multi-profile mode.
-                    profile.cookieManager.removeAllCookies { success -> finishPart(success) }
+                    profile.cookieManager.removeAllCookies { _ -> finishPart(true) }
                     WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable { finishPart(true) })
                 } catch (e: Exception) {
                     statusText.text = "Could not clear tab data: ${e.message ?: "WebView error"}"
