@@ -306,6 +306,7 @@ class MainActivity : Activity() {
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list)
+        var closeNotesDialog: (() -> Unit)? = null
         fun refresh() {
             list.removeAllViews()
             val notes = userNotes().sortedByDescending { it.updatedAt }
@@ -342,6 +343,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.END
                 }
                 actions.addView(actionButton("Edit") {
+                    closeNotesDialog?.invoke()
                     showNoteEditor(note)
                 }, LinearLayout.LayoutParams(dp(76), dp(36)))
                 actions.addView(actionButton("Delete") {
@@ -369,8 +371,10 @@ class MainActivity : Activity() {
             .setPositiveButton("+ Add Note", null)
             .setNegativeButton("Close", null)
             .create()
+        closeNotesDialog = { dialog.dismiss() }
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                dialog.dismiss()
                 showNoteEditor(null)
             }
         }
