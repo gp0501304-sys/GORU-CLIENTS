@@ -186,11 +186,28 @@ class MainActivity : Activity() {
         val scroll = android.widget.ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var dialog: android.app.AlertDialog
+        val tabColors = listOf(
+            Color.rgb(225, 240, 255), Color.rgb(255, 235, 225),
+            Color.rgb(230, 248, 232), Color.rgb(245, 232, 255),
+            Color.rgb(255, 246, 215), Color.rgb(222, 244, 244),
+            Color.rgb(255, 229, 239), Color.rgb(235, 237, 255),
+            Color.rgb(238, 245, 225), Color.rgb(250, 232, 220)
+        )
         tabs.forEachIndexed { index, tab ->
+            val tabId = tab.id
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                setBackgroundColor(if (index == selectedIndex) Color.rgb(225, 236, 252) else Color.rgb(245, 247, 250))
+                setBackgroundColor(tabColors[index % tabColors.size])
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val currentIndex = tabs.indexOfFirst { it.id == tabId }
+                    if (currentIndex >= 0) {
+                        dialog.dismiss()
+                        showTab(currentIndex)
+                    }
+                }
             }
             val title = TextView(this).apply {
                 text = (tab.customName?.takeIf { it.isNotBlank() } ?: tab.title.takeIf { it != "New tab" } ?: "Tab ${index + 1}") + if (index == selectedIndex) "  • Active" else ""
@@ -198,17 +215,18 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(25, 35, 55))
                 setPadding(dp(4), dp(3), dp(4), dp(7))
+                isClickable = true
+                setOnClickListener {
+                    val currentIndex = tabs.indexOfFirst { it.id == tabId }
+                    if (currentIndex >= 0) {
+                        dialog.dismiss()
+                        showTab(currentIndex)
+                    }
+                }
             }
             row.addView(title)
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            // Resolve the tab by its stable ID when an action is tapped.
-            // This prevents a row's captured list position from targeting another tab.
-            val tabId = tab.id
-            actions.addView(actionButton("Open") {
-                val currentIndex = tabs.indexOfFirst { it.id == tabId }
-                dialog.dismiss()
-                if (currentIndex >= 0) showTab(currentIndex)
-            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            // Each row action resolves its target by the tab's stable ID.
             actions.addView(actionButton("Tab Name") {
                 val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
