@@ -716,23 +716,7 @@ class MainActivity : Activity() {
 
         val horizontal = HorizontalScrollView(this).apply { isFillViewport = false }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val columnHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        columnHeader.addView(TextView(this).apply {
-            text = "#"; gravity = Gravity.CENTER; textSize = 12f
-            setTextColor(Color.DKGRAY); setBackgroundColor(Color.rgb(235, 238, 244))
-        }, LinearLayout.LayoutParams(dp(34), dp(38)))
-        repeat(data.columns) { col ->
-            columnHeader.addView(TextView(this).apply {
-                text = "Column ${col + 1}"
-                gravity = Gravity.CENTER
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(25, 40, 65))
-                setBackgroundColor(Color.rgb(215, 225, 240))
-                setPadding(dp(4), 0, dp(4), 0)
-            }, LinearLayout.LayoutParams(dp(128), dp(38)))
-        }
-        grid.addView(columnHeader)
+        // Do not add a header row: every spreadsheet cell starts empty and is user-editable.
         data.rows.forEachIndexed { rowIndex, row ->
             val rowView = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val rowColor = colors[rowIndex % colors.size]
