@@ -188,8 +188,9 @@ class MainActivity : Activity() {
             setPadding(dp(14), 0, dp(14), 0)
             setOnClickListener { showBrowserControls() }
         }
-        val browserParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.START)
-        browserParams.setMargins(dp(16), dp(12), dp(12), dp(18))
+        // Keep Browser stacked directly above Tabs on the bottom-right.
+        val browserParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
+        browserParams.setMargins(dp(12), dp(12), dp(16), dp(78))
         root.addView(floatingBrowser, browserParams)
         setContentView(root)
     }
@@ -203,6 +204,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        // A dismissed dialog keeps its view hierarchy; detach the shared address field
+        // before attaching it to the next Browser Controls dialog.
+        (addressBar.parent as? ViewGroup)?.removeView(addressBar)
         addressBar.setText(tabs.getOrNull(selectedIndex)?.url?.takeUnless { it == "about:blank" } ?: "")
         addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(48), 1f))
         addressRow.addView(actionButton("GO") { navigateFromAddress() }, LinearLayout.LayoutParams(dp(60), dp(46)))
