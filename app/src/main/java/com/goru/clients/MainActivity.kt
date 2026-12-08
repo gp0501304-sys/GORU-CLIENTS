@@ -189,9 +189,6 @@ class MainActivity : Activity() {
         activeTabHeader.addView(headerActions)
         content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(82)))
 
-        panelUrl = prefs.getString("panel_url", "about:blank") ?: "about:blank"
-        panelDesktopMode = prefs.getBoolean("panel_desktop_mode", false)
-
         // Address and navigation controls are available from the floating Browser button.
         addressBar = EditText(this).apply {
             hint = "Search or enter website"
