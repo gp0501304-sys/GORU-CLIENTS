@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var browserHost: LinearLayout
     private lateinit var addressBar: EditText
     private lateinit var statusText: TextView
+    private lateinit var activeTabName: TextView
 
     private val profileSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -107,6 +108,32 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
+
+        val activeTabHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(5), dp(4), dp(5))
+        }
+        activeTabName = TextView(this).apply {
+            text = "Tab 1"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(24, 39, 63))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        activeTabHeader.addView(activeTabName, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val clearActiveTabButton = Button(this).apply {
+            text = "Clear Data"
+            textSize = 10f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(5), 0, dp(5), 0)
+            setOnClickListener { clearTabData(selectedIndex) }
+        }
+        activeTabHeader.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
+        content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(48)))
 
         val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         addressBar = EditText(this).apply {
@@ -319,6 +346,7 @@ class MainActivity : Activity() {
             override fun onReceivedTitle(view: WebView, title: String?) {
                 if (!title.isNullOrBlank()) {
                     tab.title = title
+                    if (tabs.getOrNull(selectedIndex)?.id == tab.id) updateActiveTabHeader()
                     renderTabs()
                 }
             }
@@ -326,10 +354,19 @@ class MainActivity : Activity() {
         activeWebView = webView
         browserHost.addView(webView, ViewGroup.LayoutParams(-1, -1))
         addressBar.setText(tab.url.takeUnless { it == "about:blank" } ?: "")
+        updateActiveTabHeader()
         renderTabs()
         if (tab.url != "about:blank") webView.loadUrl(tab.url)
         statusText.text = "Tab ${index + 1} • Separate cookies, cache and site storage"
         saveTabs()
+    }
+
+    private fun updateActiveTabHeader() {
+        if (!::activeTabName.isInitialized) return
+        val tab = tabs.getOrNull(selectedIndex) ?: return
+        activeTabName.text = tab.customName?.takeIf { it.isNotBlank() }
+            ?: tab.title.takeIf { it.isNotBlank() && it != "New tab" }
+            ?: "Tab ${selectedIndex + 1}"
     }
 
     private fun navigateFromAddress() {
@@ -384,12 +421,14 @@ class MainActivity : Activity() {
             .setNeutralButton("Reset") { _, _ ->
                 tab.customName = null
                 saveTabs()
+                updateActiveTabHeader()
                 renderTabs()
             }
             .setPositiveButton("Save") { _, _ ->
                 val name = nameInput.text.toString().trim()
                 tab.customName = name.takeIf { it.isNotEmpty() }
                 saveTabs()
+                updateActiveTabHeader()
                 renderTabs()
             }
             .show()
