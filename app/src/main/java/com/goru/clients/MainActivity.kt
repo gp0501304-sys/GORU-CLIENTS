@@ -263,18 +263,18 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showPanelTab() {
-        if (!profileSupported) {
-            Toast.makeText(this, "Update Android System WebView to use the separate Panel tab", Toast.LENGTH_LONG).show()
-            return
-        }
         val isNewPanelView = panelWebView == null
         val webView = panelWebView ?: WebView(this).also { created ->
             try {
-                WebViewCompat.setProfile(created, panelProfileName)
+                // Android WebView is Chromium-based and uses the system's installed
+                // WebView provider (often Chrome on devices configured that way).
+                // Apply an isolated profile when the installed provider supports it.
+                if (profileSupported) WebViewCompat.setProfile(created, panelProfileName)
+                else Toast.makeText(this, "This WebView provider lacks isolated profiles; Panel will use the default profile.", Toast.LENGTH_LONG).show()
                 panelWebView = created
             } catch (e: Exception) {
                 created.destroy()
-                Toast.makeText(this, "Could not open the separate Panel profile: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Could not initialize Panel WebView: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
                 return
             }
         }
@@ -302,6 +302,7 @@ class MainActivity : Activity() {
             setPadding(dp(5), dp(5), dp(5), dp(5))
             setBackgroundColor(Color.WHITE)
             minimumHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val loadingStatus = TextView(this).apply {
             text = if (isNewPanelView) "Connecting to Panel…" else "Resuming Panel…"
@@ -417,6 +418,10 @@ class MainActivity : Activity() {
                 (resources.displayMetrics.widthPixels * 0.98f).toInt(),
                 (resources.displayMetrics.heightPixels * 0.88f).toInt()
             )
+            panel.layoutParams = panel.layoutParams.apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = (resources.displayMetrics.heightPixels * 0.78f).toInt()
+            }
             clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
@@ -424,6 +429,8 @@ class MainActivity : Activity() {
             )
         }
         webView.onResume()
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        webView.visibility = View.VISIBLE
         webView.requestFocus(View.FOCUS_DOWN)
         if (isNewPanelView || webView.url.isNullOrBlank() || webView.url == "about:blank") {
             webView.loadUrl(panelUrl)
@@ -445,11 +452,13 @@ class MainActivity : Activity() {
         }
         webView.settings.useWideViewPort = desktop
         webView.settings.loadWithOverviewMode = desktop
-        webView.settings.layoutAlgorithm = if (desktop) {
-            android.webkit.WebSettings.LayoutAlgorithm.NORMAL
-        } else {
-            android.webkit.WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
-        }
+        webView.settings.layoutAlgorithm = android.webkit.WebSettings.LayoutAlgorithm.NORMAL
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.loadsImagesAutomatically = true
+        webView.settings.blockNetworkImage = false
+        webView.settings.useWideViewPort = desktop
+        webView.settings.loadWithOverviewMode = desktop
     }
 
     private fun editPanelUrl(webView: WebView) {
