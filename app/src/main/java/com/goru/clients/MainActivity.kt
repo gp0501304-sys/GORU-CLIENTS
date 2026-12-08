@@ -26,6 +26,11 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
+
+private data class PayEntry(val id: String, val type: String, val date: String, val amount: Double, val note: String)
 
 private data class BrowserTab(
     val id: String,
@@ -350,6 +355,19 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(dp(76), dp(42)))
             row.addView(actions)
+            val payButton = actionButton("💰  PAY  •  Money Management") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
+                dialog.dismiss()
+                if (currentIndex >= 0) showPayDashboard(currentIndex)
+            }.apply {
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(20, 130, 92)))
+            }
+            val payParams = LinearLayout.LayoutParams(-1, dp(44))
+            payParams.topMargin = dp(5)
+            row.addView(payButton, payParams)
             val rowParams = LinearLayout.LayoutParams(-1, -2)
             rowParams.setMargins(0, 0, 0, dp(7))
             list.addView(row, rowParams)
@@ -574,6 +592,309 @@ class MainActivity : Activity() {
                     statusText.text = "Could not clear tab data: ${e.message ?: "WebView error"}"
                     Toast.makeText(this, statusText.text, Toast.LENGTH_LONG).show()
                 }
+            }
+            .show()
+    }
+
+
+    private fun payEntries(tab: BrowserTab): MutableList<PayEntry> {
+        val result = mutableListOf<PayEntry>()
+        val raw = prefs.getString("pay_records_${tab.id}", null) ?: return result
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                result.add(PayEntry(item.optString("id"), item.optString("type"), item.optString("date"), item.optDouble("amount"), item.optString("note")))
+            }
+        } catch (_: Exception) { }
+        return result
+    }
+
+    private fun savePayEntries(tab: BrowserTab, entries: List<PayEntry>) {
+        val array = JSONArray()
+        entries.forEach { entry ->
+            array.put(JSONObject().put("id", entry.id).put("type", entry.type).put("date", entry.date).put("amount", entry.amount).put("note", entry.note))
+        }
+        prefs.edit().putString("pay_records_${tab.id}", array.toString()).apply()
+    }
+
+    private fun money(value: Double): String =
+        "₹" + String.format(Locale("en", "IN"), "%,.2f", value).removeSuffix(".00")
+
+    private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private fun displayPayDate(value: String): String = try {
+        SimpleDateFormat("dd MMM yyyy", Locale.US).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(value)!!)
+    } catch (_: Exception) { value }
+
+    private fun payMetric(label: String, value: String, color: Int): TextView =
+        TextView(this).apply {
+            text = "$label\\n$value"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(30, 40, 55))
+            setPadding(dp(12), dp(10), dp(8), dp(10))
+            setBackgroundColor(color)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+    private fun addPayMetricRow(parent: LinearLayout, left: View, right: View) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val lp = LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        }
+        row.addView(left, lp)
+        row.addView(right, lp)
+        parent.addView(row, LinearLayout.LayoutParams(-1, dp(74)))
+    }
+
+    private fun showPayDashboard(tabIndex: Int) {
+        val tab = tabs.getOrNull(tabIndex) ?: return
+        val entries = payEntries(tab)
+        val today = todayKey()
+        val given = entries.filter { it.type == "GIVEN" }.sumOf { it.amount }
+        val returned = entries.filter { it.type == "RETURNED" }.sumOf { it.amount }
+        val earned = entries.filter { it.type == "EARN" }.sumOf { it.amount }
+        val expenses = entries.filter { it.type == "EXPENSE" }.sumOf { it.amount }
+        val todayGiven = entries.filter { it.type == "GIVEN" && it.date == today }.sumOf { it.amount }
+        val todayReturned = entries.filter { it.type == "RETURNED" && it.date == today }.sumOf { it.amount }
+        val todayEarned = entries.filter { it.type == "EARN" && it.date == today }.sumOf { it.amount }
+        val outstanding = given - returned
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setBackgroundColor(Color.rgb(22, 42, 86))
+        }
+        val heading = TextView(this).apply {
+            text = "PAY  •  MONEY DASHBOARD"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        banner.addView(heading)
+        val tabLabel = TextView(this).apply {
+            text = tab.customName?.takeIf { it.isNotBlank() } ?: tab.title.takeIf { it.isNotBlank() } ?: "Tab ${tabIndex + 1}"
+            textSize = 12f
+            setTextColor(Color.rgb(205, 220, 245))
+        }
+        banner.addView(tabLabel)
+        val outstandingLabel = TextView(this).apply {
+            text = "REMAINING MONEY\\n${money(outstanding)}"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, 0)
+        }
+        banner.addView(outstandingLabel)
+        panel.addView(banner, LinearLayout.LayoutParams(-1, -2))
+
+        addPayMetricRow(panel,
+            payMetric("Total Money Given", money(given), Color.rgb(225, 240, 255)),
+            payMetric("Money Returned", money(returned), Color.rgb(225, 248, 235)))
+        addPayMetricRow(panel,
+            payMetric("Today's Earn", money(todayEarned), Color.rgb(235, 230, 255)),
+            payMetric("Total Earn", money(earned), Color.rgb(245, 235, 255)))
+        addPayMetricRow(panel,
+            payMetric("Today's Given", money(todayGiven), Color.rgb(255, 242, 220)),
+            payMetric("Today's Returned", money(todayReturned), Color.rgb(225, 245, 245)))
+        addPayMetricRow(panel,
+            payMetric("Total Expenses", money(expenses), Color.rgb(255, 230, 230)),
+            payMetric("Net Earn", money(earned - expenses), Color.rgb(235, 245, 225)))
+
+        val addTitle = TextView(this).apply {
+            text = "ADD TRANSACTION"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(35, 55, 85))
+            setPadding(dp(4), dp(12), dp(4), dp(4))
+        }
+        panel.addView(addTitle)
+        val addRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val addRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun payAction(label: String, color: Int, type: String): Button = actionButton(label) {
+            showPayEntryForm(tabIndex, type, null)
+        }.apply {
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(color))
+        }
+        listOf(
+            Triple("＋ Money Given", Color.rgb(35, 105, 190), "GIVEN"),
+            Triple("＋ Money Returned", Color.rgb(25, 145, 90), "RETURNED")
+        ).forEach { (label, color, type) ->
+            addRow1.addView(payAction(label, color, type), LinearLayout.LayoutParams(0, dp(46), 1f))
+        }
+        listOf(
+            Triple("＋ Add Earn", Color.rgb(115, 75, 185), "EARN"),
+            Triple("＋ Add Expense", Color.rgb(190, 75, 75), "EXPENSE")
+        ).forEach { (label, color, type) ->
+            addRow2.addView(payAction(label, color, type), LinearLayout.LayoutParams(0, dp(46), 1f))
+        }
+        panel.addView(addRow1)
+        panel.addView(addRow2)
+
+        val historyTitle = TextView(this).apply {
+            text = "TRANSACTION HISTORY  •  ${entries.size}"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(35, 55, 85))
+            setPadding(dp(4), dp(14), dp(4), dp(6))
+        }
+        panel.addView(historyTitle)
+        if (entries.isEmpty()) {
+            panel.addView(TextView(this).apply {
+                text = "No transactions yet. Add your first record above."
+                textSize = 13f
+                setTextColor(Color.GRAY)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+        } else {
+            entries.sortedWith(compareByDescending<PayEntry> { it.date }.thenByDescending { it.id }).forEach { entry ->
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(9), dp(7), dp(9), dp(7))
+                    setBackgroundColor(Color.rgb(246, 248, 251))
+                }
+                val top = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val typeLabel = when (entry.type) {
+                    "GIVEN" -> "Money Given"
+                    "RETURNED" -> "Money Returned"
+                    "EARN" -> "Earn"
+                    else -> "Expense"
+                }
+                val amountColor = when (entry.type) {
+                    "GIVEN", "EXPENSE" -> Color.rgb(190, 65, 65)
+                    else -> Color.rgb(25, 135, 85)
+                }
+                val name = TextView(this).apply {
+                    text = "$typeLabel  •  ${displayPayDate(entry.date)}"
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(40, 50, 65))
+                }
+                top.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(TextView(this).apply {
+                    text = (if (entry.type == "GIVEN" || entry.type == "EXPENSE") "−" else "+") + money(entry.amount)
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(amountColor)
+                })
+                line.addView(top)
+                if (entry.note.isNotBlank()) line.addView(TextView(this).apply {
+                    text = entry.note
+                    textSize = 12f
+                    setTextColor(Color.DKGRAY)
+                })
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+                controls.addView(actionButton("Edit") { showPayEntryForm(tabIndex, entry.type, entry) }, LinearLayout.LayoutParams(dp(76), dp(36)))
+                controls.addView(actionButton("Delete") {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Delete transaction?")
+                        .setMessage("This record will be removed and the totals recalculated.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            val latest = payEntries(tab).filterNot { it.id == entry.id }
+                            savePayEntries(tab, latest)
+                            showPayDashboard(tabIndex)
+                        }.show()
+                }, LinearLayout.LayoutParams(dp(82), dp(36)))
+                line.addView(controls)
+                val lineParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(3), 0, dp(3)) }
+                panel.addView(line, lineParams)
+            }
+        }
+
+        val scroll = android.widget.ScrollView(this).apply { addView(panel) }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("PAY • Tab ${tabIndex + 1}")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Clear PAY Data", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Clear all PAY records?")
+                    .setMessage("This removes every money record for this tab only. Browser cookies and website data are not affected.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear Records") { _, _ ->
+                        prefs.edit().remove("pay_records_${tab.id}").apply()
+                        dialog.dismiss()
+                        showPayDashboard(tabIndex)
+                    }.show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showPayEntryForm(tabIndex: Int, type: String, existing: PayEntry?) {
+        val tab = tabs.getOrNull(tabIndex) ?: return
+        var selectedDate = existing?.date ?: todayKey()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val dateButton = Button(this).apply {
+            text = "Date: ${displayPayDate(selectedDate)}"
+            isAllCaps = false
+        }
+        dateButton.setOnClickListener {
+            val parts = selectedDate.split("-")
+            val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+            val month = (parts.getOrNull(1)?.toIntOrNull() ?: 1) - 1
+            val day = parts.getOrNull(2)?.toIntOrNull() ?: 1
+            android.app.DatePickerDialog(this, { _, y, m, d ->
+                selectedDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                dateButton.text = "Date: ${displayPayDate(selectedDate)}"
+            }, year, month, day).show()
+        }
+        form.addView(dateButton, LinearLayout.LayoutParams(-1, dp(48)))
+        val amountInput = EditText(this).apply {
+            hint = "Amount in ₹"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setText(existing?.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "")
+        }
+        form.addView(amountInput)
+        val noteInput = EditText(this).apply {
+            hint = "Description / transaction ID (optional)"
+            setText(existing?.note ?: "")
+        }
+        form.addView(noteInput)
+        val title = when (type) {
+            "GIVEN" -> "Money Given"
+            "RETURNED" -> "Money Returned"
+            "EARN" -> "Add Earnings"
+            else -> "Add Expense"
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (existing == null) title else "Edit $title")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (existing == null) "Save" else "Update") { _, _ ->
+                val amount = amountInput.text.toString().trim().toDoubleOrNull()
+                if (amount == null || amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
+                    Toast.makeText(this, "Enter a valid amount greater than zero", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val records = payEntries(tab)
+                val updated = PayEntry(existing?.id ?: UUID.randomUUID().toString(), type, selectedDate, amount, noteInput.text.toString().trim())
+                if (existing == null) records.add(updated)
+                else {
+                    val position = records.indexOfFirst { it.id == existing.id }
+                    if (position >= 0) records[position] = updated else records.add(updated)
+                }
+                savePayEntries(tab, records)
+                showPayDashboard(tabIndex)
             }
             .show()
     }
