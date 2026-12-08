@@ -201,17 +201,23 @@ class MainActivity : Activity() {
             }
             row.addView(title)
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            // Resolve the tab by its stable ID when an action is tapped.
+            // This prevents a row's captured list position from targeting another tab.
+            val tabId = tab.id
             actions.addView(actionButton("Open") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
-                showTab(index)
+                if (currentIndex >= 0) showTab(currentIndex)
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
             actions.addView(actionButton("Tab Name") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
-                renameTab(index)
+                if (currentIndex >= 0) renameTab(currentIndex)
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
             actions.addView(actionButton("Clear Data") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
-                clearTabData(index)
+                if (currentIndex >= 0) clearTabData(currentIndex)
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
             actions.addView(actionButton(if (tab.lockedAddress == null) "Lock URL" else "Unlock") {
                 if (tab.lockedAddress == null) {
@@ -233,11 +239,14 @@ class MainActivity : Activity() {
                     showTabManager()
                 }
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            actions.addView(actionButton("×") {
+            actions.addView(actionButton("Delete") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
-                closeTab(index)
-                showTabManager()
-            }, LinearLayout.LayoutParams(dp(44), dp(42)))
+                if (currentIndex >= 0) {
+                    closeTab(currentIndex)
+                    showTabManager()
+                }
+            }, LinearLayout.LayoutParams(dp(76), dp(42)))
             row.addView(actions)
             val rowParams = LinearLayout.LayoutParams(-1, -2)
             rowParams.setMargins(0, 0, 0, dp(7))
