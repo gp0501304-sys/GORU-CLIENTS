@@ -334,11 +334,13 @@ class MainActivity : Activity() {
         options.addView(actionButton(if (panelDesktopMode) "Desktop View: ON" else "Desktop View: OFF") {
             panelDesktopMode = !panelDesktopMode
             prefs.edit().putBoolean("panel_desktop_mode", panelDesktopMode).apply()
-            panelWebView?.settings?.let {
-                it.userAgentString = if (panelDesktopMode) desktopUserAgent() else mobileUserAgent
-                it.useWideViewPort = panelDesktopMode
-                it.loadWithOverviewMode = panelDesktopMode
-                it.reload()
+            val panelView = panelWebView
+            if (panelView != null) {
+                val panelSettings = panelView.settings
+                panelSettings.userAgentString = if (panelDesktopMode) desktopUserAgent() else WebSettings.getDefaultUserAgent(this)
+                panelSettings.useWideViewPort = panelDesktopMode
+                panelSettings.loadWithOverviewMode = panelDesktopMode
+                panelView.reload()
             }
             showPanelControls()
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
