@@ -434,13 +434,22 @@ class MainActivity : Activity() {
 
     private fun applyPanelDesktopMode(webView: WebView) {
         val desktop = panelDesktopMode
+        val chromeVersion = Regex("Chrome/([0-9.]+)")
+            .find(mobileUserAgent)?.groupValues?.getOrNull(1) ?: "120.0.0.0"
+        // Use a real desktop OS/browser identity. Merely removing "Mobile" from
+        // Android's UA still identifies the device as Android to responsive sites.
         webView.settings.userAgentString = if (desktop) {
-            mobileUserAgent.replace(" Mobile", "").replace("; wv", "")
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
         } else {
             mobileUserAgent
         }
         webView.settings.useWideViewPort = desktop
         webView.settings.loadWithOverviewMode = desktop
+        webView.settings.layoutAlgorithm = if (desktop) {
+            android.webkit.WebSettings.LayoutAlgorithm.NORMAL
+        } else {
+            android.webkit.WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+        }
     }
 
     private fun editPanelUrl(webView: WebView) {
