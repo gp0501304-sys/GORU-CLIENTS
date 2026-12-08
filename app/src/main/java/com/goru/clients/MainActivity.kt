@@ -272,6 +272,9 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Could not open the separate Panel profile: ${e.message ?: "WebView error"}", Toast.LENGTH_LONG).show()
             return
         }
+        webView.setBackgroundColor(Color.WHITE)
+        webView.visibility = View.VISIBLE
+        webView.alpha = 1f
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -282,12 +285,15 @@ class MainActivity : Activity() {
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
         webView.settings.setSupportMultipleWindows(false)
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        val panelCookies = WebViewCompat.getCookieManager(panelProfileName)
+        panelCookies.setAcceptCookie(true)
+        panelCookies.setAcceptThirdPartyCookies(webView, true)
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
+            setBackgroundColor(Color.WHITE)
+            minimumHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
         }
         val loadingStatus = TextView(this).apply {
             text = "Connecting to Panel…"
@@ -298,6 +304,10 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 loadingStatus.text = "Loading: ${url ?: panelUrl}"
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                loadingStatus.text = "Displaying: ${url ?: panelUrl}"
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -323,10 +333,22 @@ class MainActivity : Activity() {
                     loadingStatus.text = "Website returned HTTP ${errorResponse?.statusCode ?: "error"}"
                 }
             }
+
+            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                loadingStatus.text = "Panel display process stopped. Close and reopen Panel."
+                return true
+            }
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (newProgress < 100) loadingStatus.text = "Loading Panel… $newProgress%"
+            }
+
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage?): Boolean {
+                if (message != null && message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    loadingStatus.text = "Page script error: ${message.message().take(110)}"
+                }
+                return true
             }
         }
         panel.addView(loadingStatus, LinearLayout.LayoutParams(-1, dp(24)))
@@ -373,6 +395,7 @@ class MainActivity : Activity() {
             (resources.displayMetrics.widthPixels * 0.98f).toInt(),
             (resources.displayMetrics.heightPixels * 0.88f).toInt()
         )
+        webView.onResume()
         webView.loadUrl(panelUrl)
         changeUrlButton.isEnabled = !panelUrlLocked
         changeUrlButton.alpha = if (panelUrlLocked) 0.5f else 1f
