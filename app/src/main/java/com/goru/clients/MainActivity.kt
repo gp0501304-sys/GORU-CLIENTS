@@ -297,25 +297,32 @@ class MainActivity : Activity() {
     }
 
     private fun clearTabData(index: Int) {
-        if (!profileSupported || !clearSupported) {
-            Toast.makeText(this, "Update Android System WebView to support complete per-tab data clearing.", Toast.LENGTH_LONG).show()
-            return
-        }
         val tab = tabs.getOrNull(index) ?: return
-        try {
-            val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_${tab.id}")
-            statusText.text = "Clearing data for Tab ${index + 1}…"
-            WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable {
-                if (tabs.getOrNull(selectedIndex)?.id == tab.id) {
-                    activeWebView?.clearHistory()
-                    activeWebView?.loadUrl(tab.url)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Delete Tab ${index + 1} data?")
+            .setMessage("This will clear this tab's cookies, cache and website data. You may be signed out of websites in this tab. Other tabs will not be affected.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                if (!profileSupported || !clearSupported) {
+                    Toast.makeText(this, "Update Android System WebView to support complete per-tab data clearing.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
                 }
-                statusText.text = "Tab ${index + 1}: cookies, cache and website data cleared"
-                Toast.makeText(this, "Tab ${index + 1} data cleared", Toast.LENGTH_SHORT).show()
-            })
-        } catch (e: Exception) {
-            statusText.text = "Could not clear tab data: ${e.message ?: "WebView error"}"
-        }
+                try {
+                    val profile = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile("goru_${tab.id}")
+                    statusText.text = "Clearing data for Tab ${index + 1}…"
+                    WebStorageCompat.deleteBrowsingData(profile.webStorage, Runnable {
+                        if (tabs.getOrNull(selectedIndex)?.id == tab.id) {
+                            activeWebView?.clearHistory()
+                            activeWebView?.loadUrl(tab.url)
+                        }
+                        statusText.text = "Tab ${index + 1}: cookies, cache and website data cleared"
+                        Toast.makeText(this, "Tab ${index + 1} data cleared", Toast.LENGTH_SHORT).show()
+                    })
+                } catch (e: Exception) {
+                    statusText.text = "Could not clear tab data: ${e.message ?: "WebView error"}"
+                }
+            }
+            .show()
     }
 
     override fun onBackPressed() {
