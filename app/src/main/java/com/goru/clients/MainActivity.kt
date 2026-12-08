@@ -32,6 +32,7 @@ import java.util.Date
 
 private data class PayEntry(val id: String, val type: String, val date: String, val amount: Double, val note: String)
 private data class UserJavaScript(val id: String, val name: String, val code: String, val enabled: Boolean, val autoRun: Boolean)
+private data class UserNote(val id: String, val title: String, val body: String, val updatedAt: Long)
 
 private data class BrowserTab(
     val id: String,
@@ -259,7 +260,170 @@ class MainActivity : Activity() {
         val panelParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
         panelParams.setMargins(dp(12), dp(12), dp(16), dp(138))
         root.addView(floatingPanel, panelParams)
+        val floatingNotes = Button(this).apply {
+            text = "✎  Notes"
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(205, 125, 35)))
+            elevation = dp(8).toFloat()
+            setPadding(dp(14), 0, dp(14), 0)
+            setOnClickListener { showNotes() }
+        }
+        // Notes sits at the bottom-left so it does not overlap the Browser/Panel/Tabs stack.
+        val notesParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.START)
+        notesParams.setMargins(dp(16), dp(12), dp(12), dp(18))
+        root.addView(floatingNotes, notesParams)
         setContentView(root)
+    }
+
+    private fun userNotes(): MutableList<UserNote> {
+        val result = mutableListOf<UserNote>()
+        val raw = prefs.getString("user_notes", null) ?: return result
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                result.add(UserNote(item.optString("id"), item.optString("title"), item.optString("body"), item.optLong("updatedAt")))
+            }
+        } catch (_: Exception) { }
+        return result
+    }
+
+    private fun saveUserNotes(notes: List<UserNote>) {
+        val array = JSONArray()
+        notes.forEach { note ->
+            array.put(JSONObject().put("id", note.id).put("title", note.title).put("body", note.body).put("updatedAt", note.updatedAt))
+        }
+        prefs.edit().putString("user_notes", array.toString()).apply()
+    }
+
+    private fun showNotes() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(list)
+        fun refresh() {
+            list.removeAllViews()
+            val notes = userNotes().sortedByDescending { it.updatedAt }
+            if (notes.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "No notes yet. Tap + Add Note to create your first note."
+                    textSize = 14f
+                    setTextColor(Color.GRAY)
+                    setPadding(dp(8), dp(20), dp(8), dp(20))
+                })
+            }
+            notes.forEach { note ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    setBackgroundColor(Color.rgb(245, 247, 250))
+                }
+                card.addView(TextView(this).apply {
+                    text = note.title.ifBlank { "Untitled note" }
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(30, 45, 65))
+                })
+                card.addView(TextView(this).apply {
+                    text = note.body
+                    textSize = 13f
+                    setTextColor(Color.DKGRAY)
+                    maxLines = 5
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(4), 0, dp(4))
+                })
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                }
+                actions.addView(actionButton("Edit") {
+                    showNoteEditor(note)
+                }, LinearLayout.LayoutParams(dp(76), dp(36)))
+                actions.addView(actionButton("Delete") {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Delete note?")
+                        .setMessage("This note will be permanently deleted.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            saveUserNotes(userNotes().filterNot { it.id == note.id })
+                            refresh()
+                        }.show()
+                }, LinearLayout.LayoutParams(dp(82), dp(36)))
+                card.addView(actions)
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(content)
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("My Notes")
+            .setView(scroll)
+            .setPositiveButton("+ Add Note", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                showNoteEditor(null)
+            }
+        }
+        refresh()
+        dialog.show()
+    }
+
+    private fun showNoteEditor(existing: UserNote?) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val titleInput = EditText(this).apply {
+            hint = "Note title (optional)"
+            setSingleLine(true)
+            setText(existing?.title ?: "")
+        }
+        form.addView(titleInput, LinearLayout.LayoutParams(-1, dp(50)))
+        val bodyInput = EditText(this).apply {
+            hint = "Write your note here..."
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 6
+            setText(existing?.body ?: "")
+            setSelection(text.length)
+        }
+        form.addView(bodyInput, LinearLayout.LayoutParams(-1, dp(190)))
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Add Note" else "Edit Note")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (existing == null) "Save Note" else "Update Note") { _, _ ->
+                val body = bodyInput.text.toString().trim()
+                if (body.isBlank()) {
+                    Toast.makeText(this, "Write something before saving", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val notes = userNotes()
+                val updated = UserNote(
+                    existing?.id ?: UUID.randomUUID().toString(),
+                    titleInput.text.toString().trim(),
+                    body,
+                    System.currentTimeMillis()
+                )
+                val index = notes.indexOfFirst { it.id == updated.id }
+                if (index >= 0) notes[index] = updated else notes.add(updated)
+                saveUserNotes(notes)
+                Toast.makeText(this, "Note saved", Toast.LENGTH_SHORT).show()
+                showNotes()
+            }
+            .show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
