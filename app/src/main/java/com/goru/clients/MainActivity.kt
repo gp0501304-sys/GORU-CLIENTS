@@ -181,6 +181,7 @@ class MainActivity : Activity() {
         }
         val scroll = android.widget.ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dialog: android.app.AlertDialog
         tabs.forEachIndexed { index, tab ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -197,13 +198,22 @@ class MainActivity : Activity() {
             row.addView(title)
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(actionButton("Open") {
+                dialog.dismiss()
                 showTab(index)
-                // Close the manager after switching tabs.
-                (panel.parent as? View)?.let { }
             }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            actions.addView(actionButton("Tab Name") { renameTab(index); }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            actions.addView(actionButton("Clear Data") { clearTabData(index) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            actions.addView(actionButton("×") { closeTab(index) }, LinearLayout.LayoutParams(dp(44), dp(42)))
+            actions.addView(actionButton("Tab Name") {
+                dialog.dismiss()
+                renameTab(index)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton("Clear Data") {
+                dialog.dismiss()
+                clearTabData(index)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton("×") {
+                dialog.dismiss()
+                closeTab(index)
+                showTabManager()
+            }, LinearLayout.LayoutParams(dp(44), dp(42)))
             row.addView(actions)
             val rowParams = LinearLayout.LayoutParams(-1, -2)
             rowParams.setMargins(0, 0, 0, dp(7))
@@ -211,12 +221,13 @@ class MainActivity : Activity() {
         }
         scroll.addView(list)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(380)))
-        android.app.AlertDialog.Builder(this)
+        dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Tab Manager  •  ${tabs.size}/100")
             .setView(panel)
             .setPositiveButton("+ New Tab") { _, _ -> addTab() }
             .setNegativeButton("Close", null)
-            .show()
+            .create()
+        dialog.show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
