@@ -102,16 +102,6 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
 
-        val heading = TextView(this).apply {
-            text = "GORU CLIENTS"
-            textSize = 18f
-            setTextColor(Color.rgb(25, 35, 55))
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(4), dp(5), dp(8))
-        }
-        root.addView(heading, LinearLayout.LayoutParams(-1, dp(38)))
-
         val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         tabScroll.addView(tabStrip)
