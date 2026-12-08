@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         }
         val tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = true
-            fillViewport = false
+            isFillViewport = false
             addView(strip, ViewGroup.LayoutParams(-2, -2))
         }
         webArea = FrameLayout(this)
