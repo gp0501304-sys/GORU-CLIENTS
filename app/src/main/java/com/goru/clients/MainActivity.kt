@@ -22,7 +22,7 @@ import java.util.UUID
 
 class MainActivity : Activity() {
     data class Tab(val id: String, var name: String, var url: String, var locked: Boolean,
-                   var web: WebView? = null, var profile: Profile? = null)
+                   var lockedUrl: String? = null, var web: WebView? = null, var profile: Profile? = null)
 
     private val tabs = mutableListOf<Tab>()
     private val prefs by lazy { getSharedPreferences("goru_tabs", MODE_PRIVATE) }
@@ -93,10 +93,12 @@ class MainActivity : Activity() {
             val data = JSONArray(prefs.getString("tabs", "[]"))
             for (i in 0 until data.length()) {
                 val o = data.getJSONObject(i)
+                val savedUrl = o.optString("url", "https://www.google.com")
+                val isLocked = o.optBoolean("locked", false)
                 tabs += Tab(o.optString("id", UUID.randomUUID().toString()),
                     o.optString("name", "Tab ${i + 1}"),
-                    o.optString("url", "https://www.google.com"),
-                    o.optBoolean("locked", false))
+                    savedUrl, isLocked,
+                    o.optString("lockedUrl", "").takeIf { isLocked && it.isNotBlank() } ?: if (isLocked) savedUrl else null)
             }
             active = prefs.getInt("active", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
         } catch (_: Exception) { tabs.clear() }
@@ -106,6 +108,7 @@ class MainActivity : Activity() {
         val array = JSONArray()
         tabs.forEach { t -> array.put(JSONObject().apply {
             put("id", t.id); put("name", t.name); put("url", t.url); put("locked", t.locked)
+            t.lockedUrl?.let { put("lockedUrl", it) }
         }) }
         prefs.edit().putString("tabs", array.toString()).putInt("active", active).apply()
     }
@@ -180,12 +183,18 @@ class MainActivity : Activity() {
                 "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
             else -> "https://$raw"
         }
+        if (tab.locked && url != tab.lockedUrl) {
+            address.setText(tab.lockedUrl ?: tab.url)
+            Toast.makeText(this, "Unlock this tab before changing its saved website address.", Toast.LENGTH_SHORT).show()
+            return
+        }
         tab.url = url; tab.web?.loadUrl(url); panel.visibility = View.GONE; save()
     }
 
     private fun toggleLock() {
         val tab = tabs.getOrNull(active) ?: return
         tab.locked = !tab.locked
+        tab.lockedUrl = if (tab.locked) tab.url else null
         lock.text = if (tab.locked) "Unlock website" else "Lock website"
         save()
         Toast.makeText(this, if (tab.locked) "Website address saved as locked" else "Website unlocked",
