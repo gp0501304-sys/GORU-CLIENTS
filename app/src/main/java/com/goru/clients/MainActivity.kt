@@ -420,6 +420,10 @@ class MainActivity : Activity() {
             return
         }
         webView.settings.javaScriptEnabled = true
+        // Enable pinch gestures while keeping the on-screen zoom buttons hidden.
+        webView.settings.setSupportZoom(true)
+        webView.settings.builtInZoomControls = true
+        webView.settings.displayZoomControls = false
         webView.settings.userAgentString = if (tab.desktopMode) desktopUserAgent() else mobileUserAgent
         webView.settings.useWideViewPort = tab.desktopMode
         webView.settings.loadWithOverviewMode = tab.desktopMode
