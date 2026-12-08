@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         scroll.addView(list)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(380)))
         dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Tab Manager  •  ${tabs.size}/100")
+            .setTitle("Tab Manager  •  ${tabs.size} tabs")
             .setView(panel)
             .setPositiveButton("+ New Tab") { _, _ -> addTab() }
             .setNegativeButton("Close", null)
@@ -297,10 +297,7 @@ class MainActivity : Activity() {
     }
 
     private fun addTab() {
-        if (tabs.size >= 100) {
-            Toast.makeText(this, "Maximum 100 tabs reached", Toast.LENGTH_SHORT).show()
-            return
-        }
+        // No fixed tab-count limit. Actual capacity depends on device memory and storage.
         tabs.add(newTab())
         saveTabs()
         showTab(tabs.lastIndex)
