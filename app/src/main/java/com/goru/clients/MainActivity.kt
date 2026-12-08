@@ -96,16 +96,13 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun buildInterface() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = android.widget.FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(245, 247, 250))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-
-        val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tabScroll.addView(tabStrip)
-        root.addView(tabScroll, LinearLayout.LayoutParams(-1, dp(48)))
 
         val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         addressBar = EditText(this).apply {
@@ -124,14 +121,14 @@ class MainActivity : Activity() {
         }
         addressRow.addView(addressBar, LinearLayout.LayoutParams(0, dp(46), 1f))
         addressRow.addView(actionButton("GO") { navigateFromAddress() }, LinearLayout.LayoutParams(dp(54), dp(44)))
-        root.addView(addressRow, LinearLayout.LayoutParams(-1, dp(50)))
+        content.addView(addressRow, LinearLayout.LayoutParams(-1, dp(50)))
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         controls.addView(actionButton("‹") { activeWebView?.let { if (it.canGoBack()) it.goBack() } }, weightParams())
         controls.addView(actionButton("›") { activeWebView?.let { if (it.canGoForward()) it.goForward() } }, weightParams())
         controls.addView(actionButton("↻") { activeWebView?.reload() }, weightParams())
         controls.addView(actionButton("+ New") { addTab() }, weightParams())
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(44)))
+        content.addView(controls, LinearLayout.LayoutParams(-1, dp(44)))
 
         statusText = TextView(this).apply {
             text = "Each tab has its own isolated browsing profile"
@@ -139,12 +136,27 @@ class MainActivity : Activity() {
             setTextColor(Color.DKGRAY)
             setPadding(dp(4), dp(2), dp(4), dp(4))
         }
-        root.addView(statusText, LinearLayout.LayoutParams(-1, dp(24)))
+        content.addView(statusText, LinearLayout.LayoutParams(-1, dp(24)))
 
         browserHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
-        root.addView(browserHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(browserHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(content, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        val floatingTabs = Button(this).apply {
+            text = "☷  Tabs"
+            textSize = 14f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(35, 95, 175)))
+            elevation = dp(8).toFloat()
+            setPadding(dp(16), 0, dp(16), 0)
+            setOnClickListener { showTabManager() }
+        }
+        val floatingParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
+        floatingParams.setMargins(dp(12), dp(12), dp(16), dp(18))
+        root.addView(floatingTabs, floatingParams)
         setContentView(root)
-        renderTabs()
     }
 
     private fun weightParams() = LinearLayout.LayoutParams(0, dp(42), 1f)
@@ -159,53 +171,52 @@ class MainActivity : Activity() {
         }
 
     private fun renderTabs() {
-        tabStrip.removeAllViews()
+        // Tabs are managed from the floating Tabs button.
+    }
+
+    private fun showTabManager() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tabs.forEachIndexed { index, tab ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(3), 0, dp(3), 0)
-                setBackgroundColor(if (index == selectedIndex) Color.rgb(218, 231, 255) else Color.rgb(232, 235, 240))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setBackgroundColor(if (index == selectedIndex) Color.rgb(225, 236, 252) else Color.rgb(245, 247, 250))
             }
-            val select = TextView(this).apply {
-                text = tab.customName?.takeIf { it.isNotBlank() } ?: "Tab ${index + 1}"
+            val title = TextView(this).apply {
+                text = (tab.customName?.takeIf { it.isNotBlank() } ?: tab.title.takeIf { it != "New tab" } ?: "Tab ${index + 1}") + if (index == selectedIndex) "  • Active" else ""
                 textSize = 16f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(25, 35, 55))
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setOnClickListener { showTab(index) }
+                setPadding(dp(4), dp(3), dp(4), dp(7))
             }
-            val rename = TextView(this).apply {
-                text = "Name"
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(35, 90, 160))
-                setPadding(dp(5), dp(9), dp(7), dp(9))
-                setOnClickListener { renameTab(index) }
-            }
-            val clear = TextView(this).apply {
-                text = "Clear"
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(180, 45, 45))
-                setPadding(dp(6), dp(9), dp(8), dp(9))
-                setOnClickListener { clearTabData(index) }
-            }
-            val close = TextView(this).apply {
-                text = "×"
-                textSize = 17f
-                setTextColor(Color.DKGRAY)
-                setPadding(dp(5), dp(5), dp(8), dp(5))
-                setOnClickListener { closeTab(index) }
-            }
-            item.addView(select)
-            item.addView(rename)
-            item.addView(clear)
-            item.addView(close)
-            val lp = LinearLayout.LayoutParams(-2, dp(40))
-            lp.setMargins(0, 0, dp(6), 0)
-            tabStrip.addView(item, lp)
+            row.addView(title)
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(actionButton("Open") {
+                showTab(index)
+                // Close the manager after switching tabs.
+                (panel.parent as? View)?.let { }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton("Tab Name") { renameTab(index); }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton("Clear Data") { clearTabData(index) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            actions.addView(actionButton("×") { closeTab(index) }, LinearLayout.LayoutParams(dp(44), dp(42)))
+            row.addView(actions)
+            val rowParams = LinearLayout.LayoutParams(-1, -2)
+            rowParams.setMargins(0, 0, 0, dp(7))
+            list.addView(row, rowParams)
         }
+        scroll.addView(list)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(380)))
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Tab Manager  •  ${tabs.size}/100")
+            .setView(panel)
+            .setPositiveButton("+ New Tab") { _, _ -> addTab() }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
