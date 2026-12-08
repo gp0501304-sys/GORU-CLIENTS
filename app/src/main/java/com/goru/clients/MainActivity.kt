@@ -174,6 +174,22 @@ class MainActivity : Activity() {
         }
         headerTopActions.addView(clearActiveTabButton, LinearLayout.LayoutParams(dp(94), dp(34)))
         headerActions.addView(headerTopActions)
+        val desktopActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val headerNotesButton = Button(this).apply {
+            text = "✎ Notes"
+            textSize = 10f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(3), 0, dp(3), 0)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(205, 125, 35)))
+            setTextColor(Color.WHITE)
+            setOnClickListener { showNotes() }
+        }
+        desktopActions.addView(headerNotesButton, LinearLayout.LayoutParams(dp(76), dp(34)))
         desktopViewButton = Button(this).apply {
             text = "Desktop View: OFF"
             textSize = 10f
@@ -183,7 +199,8 @@ class MainActivity : Activity() {
             setPadding(dp(3), 0, dp(3), 0)
             setOnClickListener { toggleDesktopView() }
         }
-        headerActions.addView(desktopViewButton, LinearLayout.LayoutParams(dp(120), dp(34)))
+        desktopActions.addView(desktopViewButton, LinearLayout.LayoutParams(dp(120), dp(34)))
+        headerActions.addView(desktopActions)
         activeTabHeader.addView(headerActions)
         content.addView(activeTabHeader, LinearLayout.LayoutParams(-1, dp(82)))
 
@@ -260,21 +277,6 @@ class MainActivity : Activity() {
         val panelParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.END)
         panelParams.setMargins(dp(12), dp(12), dp(16), dp(138))
         root.addView(floatingPanel, panelParams)
-        val floatingNotes = Button(this).apply {
-            text = "✎  Notes"
-            textSize = 14f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(205, 125, 35)))
-            elevation = dp(8).toFloat()
-            setPadding(dp(14), 0, dp(14), 0)
-            setOnClickListener { showNotes() }
-        }
-        // Notes sits at the bottom-left so it does not overlap the Browser/Panel/Tabs stack.
-        val notesParams = android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.BOTTOM or Gravity.START)
-        notesParams.setMargins(dp(16), dp(12), dp(12), dp(18))
-        root.addView(floatingNotes, notesParams)
         setContentView(root)
     }
 
