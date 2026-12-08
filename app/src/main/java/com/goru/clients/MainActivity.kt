@@ -666,7 +666,7 @@ class MainActivity : Activity() {
             }
         tools.addView(sheetButton("+ Row", Color.rgb(25, 150, 75)) {
             data.rows.add(MutableList(data.columns) { "" })
-            saveSheet(data); showExcelSheet(tabIndex)
+            refreshSheet()
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(sheetButton("+ Column", Color.rgb(35, 105, 205)) {
             data.columns++
@@ -683,8 +683,7 @@ class MainActivity : Activity() {
                     .setItems(options) { _, which ->
                         data.columns--
                         data.rows.forEach { if (which < it.size) it.removeAt(which) }
-                        saveSheet(data)
-                        showExcelSheet(tabIndex)
+                        refreshSheet()
                     }.show()
             }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -700,6 +699,15 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         panel.addView(tools)
+
+        // Keep only one sheet dialog alive. Rebuilds must close the previous view
+        // so an older, stale sheet cannot remain visible underneath the refreshed one.
+        var sheetDialog: android.app.AlertDialog? = null
+        fun refreshSheet() {
+            saveSheet(data)
+            sheetDialog?.dismiss()
+            showExcelSheet(tabIndex)
+        }
 
         val horizontal = HorizontalScrollView(this).apply { isFillViewport = false }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -752,8 +760,7 @@ class MainActivity : Activity() {
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Save") { _, _ ->
                                 data.rows[rowIndex][col] = editor.text.toString()
-                                saveSheet(data)
-                                showExcelSheet(tabIndex)
+                                refreshSheet()
                             }.show()
                         true
                     }
@@ -794,9 +801,10 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Excel Sheet")
             .setView(panel)
-            .setPositiveButton("Close", null)
+            .setPositiveButton("Close") { _, _ -> saveSheet(data) }
             .setNeutralButton("Clear Sheet", null)
             .create().also { dialog ->
+                sheetDialog = dialog
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
                         android.app.AlertDialog.Builder(this)
