@@ -31,6 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 private data class PayEntry(val id: String, val type: String, val date: String, val amount: Double, val note: String)
+private data class UserJavaScript(val id: String, val name: String, val code: String, val enabled: Boolean, val autoRun: Boolean)
 
 private data class BrowserTab(
     val id: String,
@@ -637,19 +638,32 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(dp(76), dp(42)))
             row.addView(actions)
-            val payButton = actionButton("💰  PAY  •  Money Management") {
+            val managementActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val payButton = actionButton("💰 PAY Management") {
                 val currentIndex = tabs.indexOfFirst { it.id == tabId }
                 dialog.dismiss()
                 if (currentIndex >= 0) showPayDashboard(currentIndex)
             }.apply {
-                textSize = 13f
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(20, 130, 92)))
             }
-            val payParams = LinearLayout.LayoutParams(-1, dp(44))
-            payParams.topMargin = dp(5)
-            row.addView(payButton, payParams)
+            managementActions.addView(payButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(3) })
+            val javascriptButton = actionButton("JS  •  JavaScript") {
+                val currentIndex = tabs.indexOfFirst { it.id == tabId }
+                dialog.dismiss()
+                if (currentIndex >= 0) showJavaScriptManager(currentIndex)
+            }.apply {
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(65, 90, 175)))
+            }
+            managementActions.addView(javascriptButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(3) })
+            val managementParams = LinearLayout.LayoutParams(-1, dp(44))
+            managementParams.topMargin = dp(5)
+            row.addView(managementActions, managementParams)
             val rowParams = LinearLayout.LayoutParams(-1, -2)
             rowParams.setMargins(0, 0, 0, dp(7))
             list.addView(row, rowParams)
@@ -703,6 +717,10 @@ class MainActivity : Activity() {
                     tab.url = url
                     addressBar.setText(url.takeUnless { it == "about:blank" } ?: "")
                     saveTabs()
+                }
+                // Run only scripts that the user explicitly enabled for automatic execution.
+                javaScripts(tab).filter { it.enabled && it.autoRun }.forEach { script ->
+                    try { view.evaluateJavascript(script.code, null) } catch (_: Exception) { }
                 }
             }
         }
@@ -1077,6 +1095,198 @@ class MainActivity : Activity() {
                 }
                 dialog.show()
             }
+    }
+
+
+    private fun javaScripts(tab: BrowserTab): MutableList<UserJavaScript> {
+        val result = mutableListOf<UserJavaScript>()
+        val raw = prefs.getString("javascript_scripts_${tab.id}", null) ?: return result
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                result.add(UserJavaScript(
+                    item.optString("id"),
+                    item.optString("name", "My Script"),
+                    item.optString("code"),
+                    item.optBoolean("enabled", true),
+                    item.optBoolean("autoRun", false)
+                ))
+            }
+        } catch (_: Exception) { }
+        return result
+    }
+
+    private fun saveJavaScripts(tab: BrowserTab, scripts: List<UserJavaScript>) {
+        val array = JSONArray()
+        scripts.forEach { script ->
+            array.put(JSONObject()
+                .put("id", script.id)
+                .put("name", script.name)
+                .put("code", script.code)
+                .put("enabled", script.enabled)
+                .put("autoRun", script.autoRun))
+        }
+        prefs.edit().putString("javascript_scripts_${tab.id}", array.toString()).apply()
+    }
+
+    private fun showJavaScriptManager(tabIndex: Int) {
+        val tab = tabs.getOrNull(tabIndex) ?: return
+        if (selectedIndex != tabIndex) showTab(tabIndex)
+        val scripts = javaScripts(tab)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val info = TextView(this).apply {
+            text = "Add your own JavaScript. Scripts are saved separately for this tab."
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(4), dp(2), dp(4), dp(8))
+        }
+        content.addView(info)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val latest = javaScripts(tab)
+            if (latest.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "No scripts added. Tap + Add JavaScript to paste your code."
+                    textSize = 13f
+                    setTextColor(Color.GRAY)
+                    setPadding(dp(8), dp(18), dp(8), dp(18))
+                })
+            }
+            latest.forEach { script ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
+                    setBackgroundColor(Color.rgb(242, 245, 250))
+                }
+                val heading = TextView(this).apply {
+                    text = script.name + if (script.enabled) "  • ON" else "  • OFF"
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(30, 45, 70))
+                }
+                card.addView(heading)
+                val autoLabel = TextView(this).apply {
+                    text = if (script.autoRun) "Auto Run: ON" else "Auto Run: OFF"
+                    textSize = 11f
+                    setTextColor(Color.DKGRAY)
+                }
+                card.addView(autoLabel)
+                val firstRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                firstRow.addView(actionButton("Run") {
+                    val current = tabs.indexOfFirst { it.id == tab.id }
+                    if (current >= 0 && selectedIndex == current && activeWebView != null) {
+                        activeWebView?.evaluateJavascript(script.code, null)
+                        Toast.makeText(this@MainActivity, "Script executed", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Open this tab before running its script", Toast.LENGTH_SHORT).show()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                firstRow.addView(actionButton(if (script.enabled) "Turn OFF" else "Turn ON") {
+                    val updated = javaScripts(tab).map {
+                        if (it.id == script.id) it.copy(enabled = !it.enabled) else it
+                    }
+                    saveJavaScripts(tab, updated)
+                    refresh()
+                }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                firstRow.addView(actionButton(if (script.autoRun) "Auto: ON" else "Auto: OFF") {
+                    val updated = javaScripts(tab).map {
+                        if (it.id == script.id) it.copy(autoRun = !it.autoRun) else it
+                    }
+                    saveJavaScripts(tab, updated)
+                    refresh()
+                }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                card.addView(firstRow)
+                val secondRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                secondRow.addView(actionButton("Edit") {
+                    showJavaScriptEditor(tabIndex, script)
+                }, LinearLayout.LayoutParams(0, dp(36), 1f))
+                secondRow.addView(actionButton("Delete") {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Delete script?")
+                        .setMessage("Remove \"${script.name}\" from this tab?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            saveJavaScripts(tab, javaScripts(tab).filterNot { it.id == script.id })
+                            refresh()
+                        }.show()
+                }, LinearLayout.LayoutParams(0, dp(36), 1f))
+                card.addView(secondRow)
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(7)
+                })
+            }
+        }
+        content.addView(list)
+        val scroll = android.widget.ScrollView(this).apply { addView(content) }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("JavaScript Manager • Tab ${tabIndex + 1}")
+            .setView(scroll)
+            .setPositiveButton("+ Add JavaScript", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                showJavaScriptEditor(tabIndex, null)
+            }
+        }
+        refresh()
+        dialog.show()
+    }
+
+    private fun showJavaScriptEditor(tabIndex: Int, existing: UserJavaScript?) {
+        val tab = tabs.getOrNull(tabIndex) ?: return
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val nameInput = EditText(this).apply {
+            hint = "Script name"
+            setSingleLine(true)
+            setText(existing?.name ?: "")
+        }
+        form.addView(nameInput, LinearLayout.LayoutParams(-1, dp(48)))
+        val codeInput = EditText(this).apply {
+            hint = "Paste your JavaScript code here"
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 8
+            setText(existing?.code ?: "")
+            setSelection(text.length)
+        }
+        form.addView(codeInput, LinearLayout.LayoutParams(-1, dp(210)))
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Add your JavaScript" else "Edit JavaScript")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (existing == null) "Save Script" else "Update Script") { _, _ ->
+                val name = nameInput.text.toString().trim().ifBlank { "My Script" }
+                val code = codeInput.text.toString().trim()
+                if (code.isBlank()) {
+                    Toast.makeText(this, "Paste JavaScript code first", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val current = javaScripts(tab)
+                val saved = UserJavaScript(
+                    existing?.id ?: UUID.randomUUID().toString(),
+                    name,
+                    code,
+                    existing?.enabled ?: true,
+                    existing?.autoRun ?: false
+                )
+                val position = current.indexOfFirst { it.id == saved.id }
+                if (position >= 0) current[position] = saved else current.add(saved)
+                saveJavaScripts(tab, current)
+                Toast.makeText(this, "JavaScript saved for this tab", Toast.LENGTH_SHORT).show()
+                showJavaScriptManager(tabIndex)
+            }
+            .show()
     }
 
     private fun payEntries(tab: BrowserTab): MutableList<PayEntry> {
