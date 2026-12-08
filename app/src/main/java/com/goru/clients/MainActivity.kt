@@ -275,6 +275,8 @@ class MainActivity : Activity() {
         webView.setBackgroundColor(Color.WHITE)
         webView.visibility = View.VISIBLE
         webView.alpha = 1f
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -390,11 +392,19 @@ class MainActivity : Activity() {
         }
         panelWebView = webView
         dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.98f).toInt(),
-            (resources.displayMetrics.heightPixels * 0.88f).toInt()
-        )
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.98f).toInt(),
+                (resources.displayMetrics.heightPixels * 0.88f).toInt()
+            )
+            clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            )
+        }
         webView.onResume()
+        webView.requestFocus(View.FOCUS_DOWN)
         webView.loadUrl(panelUrl)
         changeUrlButton.isEnabled = !panelUrlLocked
         changeUrlButton.alpha = if (panelUrlLocked) 0.5f else 1f
